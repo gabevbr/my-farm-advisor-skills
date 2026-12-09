@@ -51,7 +51,9 @@ Open the subtree index that matches the request:
   For a field-level run over a built runtime — boundary shape, CDL rotation/composition, and
   weather compared within a grower and across growers — start at
   [eda/field-eda/SKILL.md](eda/field-eda/SKILL.md); it writes static figures and statistics
-  tables, not a dashboard or report.
+  tables, not a dashboard or report. For one field across years, start at
+  [eda/field-season-storyline/SKILL.md](eda/field-season-storyline/SKILL.md); it aligns
+  Sentinel NDVI, daily weather, and the CDL crop label into one dashboard per year.
 - Use **Data Sources** for canonical data rebuilds and farm-level intelligence reporting.
 - Use **Strategy** for maturity planning and crop-strategy decisions.
 - Use **Weather** for NASA POWER weather acquisition and downstream farm weather analysis.
