@@ -17,6 +17,16 @@ PLANETARY_COMPUTER_TOKEN_URL = "https://planetarycomputer.microsoft.com/api/sas/
 SENTINEL_COLLECTION = "sentinel-2-l2a"
 LANDSAT_COLLECTION = "landsat-c2-l2"
 SENTINEL_CLOUD_CLASSES = {3, 8, 9, 10, 11}
+# ESA processing baseline 04.00 (live from 2022-01-25) added
+# BOA_ADD_OFFSET = -1000 to every L2A reflectance band. It applies to the
+# *processing* baseline, not the acquisition date, so 2021 acquisitions
+# reprocessed after 2022 carry it too. The Planetary Computer STAC items do
+# not expose the offset in `raster:bands`, so the baseline string is the only
+# machine-readable discriminator. Ignoring the offset compresses NDVI toward
+# zero (a true 0.83 reads as 0.61), which looks like crop stress in 2022+ while
+# older years stay correct.
+SENTINEL_BOA_OFFSET = -1000.0
+SENTINEL_OFFSET_BASELINE = 4.0
 LANDSAT_QA_MASK_BITS = (1, 2, 3, 4, 5)
 TRANSIENT_SEARCH_STATUS_CODES = {429, 500, 502, 503, 504}
 _TOKEN_CACHE: dict[str, tuple[str, float]] = {}
@@ -135,12 +145,48 @@ def sign_planetary_computer_href(collection: str, href: str) -> str:
     return f"{href}{separator}{token}"
 
 
+def sentinel_processing_baseline(feature: dict[str, Any]) -> float | None:
+    """Return the item's `s2:processing_baseline` as a float, or None."""
+    raw = feature.get("properties", {}).get("s2:processing_baseline")
+    if raw is None:
+        return None
+    try:
+        return float(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def sentinel_boa_offset(feature: dict[str, Any]) -> float:
+    """Reflectance offset to add to sentinel DNs before NDVI.
+
+    Baseline 04.00+ (2022-01-25 onward) ships BOA_ADD_OFFSET = -1000. Items
+    without a parsable baseline keep the historical behaviour (no offset),
+    which is correct for pre-04.00 products.
+    """
+    baseline = sentinel_processing_baseline(feature)
+    if baseline is not None and baseline >= SENTINEL_OFFSET_BASELINE:
+        return SENTINEL_BOA_OFFSET
+    return 0.0
+
+
+def _raster_boa_offset(src: Any) -> float:
+    """Read a stored BOA_ADD_OFFSET tag; default 0.0 when absent."""
+    raw = src.tags().get("BOA_ADD_OFFSET")
+    if raw is None:
+        return 0.0
+    try:
+        return float(str(raw).strip())
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def clip_asset_to_field(
     href: str,
     field_geometry: Any,
     output_path: Path,
     *,
     output_crs: str = "EPSG:4326",
+    tags: dict[str, str] | None = None,
 ) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     import sys as _s
@@ -187,6 +233,8 @@ def clip_asset_to_field(
     # class bands -> nearest overviews keep QA/SCL codes real; nodata already
     # ensured above).
     with rasterio.open(output_path, "w", **_rr.cog_profile(profile, resampling="nearest")) as dst:
+        if tags:
+            dst.update_tags(**tags)
         dst.write(out_image)
 
     if not output_crs:
@@ -213,6 +261,9 @@ def clip_asset_to_field(
             }
         )
         with rasterio.open(reprojected, "w", **_rr.cog_profile(profile, resampling="nearest")) as dst:
+            # Carry the BOA offset / baseline tags into the reprojected clip so
+            # NDVI can be recomputed from the stored raster without the item.
+            dst.update_tags(**src.tags())
             for band_index in range(1, src.count + 1):
                 reproject(
                     source=rasterio.band(src, band_index),
@@ -298,11 +349,23 @@ def compute_sentinel_ndvi(
     nir_path: Path,
     scl_path: Path | None,
     output_path: Path,
+    *,
+    boa_offset: float | None = None,
 ) -> Path:
     with rasterio.open(red_path) as red_src:
         red = red_src.read(1).astype("float32")
+        if boa_offset is None:
+            boa_offset = _raster_boa_offset(red_src)
     with rasterio.open(nir_path) as nir_src:
         nir = nir_src.read(1).astype("float32")
+
+    fill = np.zeros_like(red, dtype=bool)
+    if boa_offset:
+        # DN 0 is fill (clip halo / scene edge); with a negative offset it must
+        # stay invalid instead of turning into a negative reflectance.
+        fill = (red == 0) | (nir == 0)
+        red = red + float(boa_offset)
+        nir = nir + float(boa_offset)
 
     cloud_mask = np.zeros_like(red, dtype=bool)
     if scl_path is not None and scl_path.exists():
@@ -310,7 +373,9 @@ def compute_sentinel_ndvi(
         cloud_mask = np.isin(scl, list(SENTINEL_CLOUD_CLASSES))
 
     denominator = nir + red
-    valid = np.isfinite(red) & np.isfinite(nir) & (denominator != 0) & ~cloud_mask
+    valid = np.isfinite(red) & np.isfinite(nir) & (denominator != 0) & ~fill & ~cloud_mask
+    if boa_offset:
+        valid = valid & (red > 0) & (nir > 0)
     ndvi = np.full(red.shape, np.nan, dtype="float32")
     ndvi[valid] = (nir[valid] - red[valid]) / denominator[valid]
     ndvi = np.clip(ndvi, -1.0, 1.0)

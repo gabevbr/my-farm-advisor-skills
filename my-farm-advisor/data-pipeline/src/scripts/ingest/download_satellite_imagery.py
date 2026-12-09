@@ -31,6 +31,8 @@ from lib.satellite_imagery import (  # noqa: E402
     SatelliteSearchError,
     search_features,
     sentinel_asset_keys,
+    sentinel_boa_offset,
+    sentinel_processing_baseline,
     sign_planetary_computer_href,
 )
 from reporting_bootstrap import ensure_skill_path  # noqa: E402
@@ -205,12 +207,21 @@ def _download_sentinel_scene(
     paths = _scene_paths(sensor_root, scene_date, "sentinel")
     asset_keys = sentinel_asset_keys(feature)
     assets = feature["assets"]
+    # Baseline 04.00+ carries BOA_ADD_OFFSET=-1000; stamp it on the clipped
+    # bands so NDVI is correct and a stored clip can be recomputed without the
+    # STAC item.
+    baseline = sentinel_processing_baseline(feature)
+    boa_offset = sentinel_boa_offset(feature)
+    band_tags = {"BOA_ADD_OFFSET": f"{boa_offset:.1f}"}
+    if baseline is not None:
+        band_tags["PROCESSING_BASELINE"] = f"{baseline:g}"
     red_path = clip_asset_to_field(
         sign_planetary_computer_href(
             SENTINEL_COLLECTION, assets[asset_keys["red"]]["href"]
         ),
         field_geom,
         paths["red"],
+        tags=band_tags,
     )
     nir_path = clip_asset_to_field(
         sign_planetary_computer_href(
@@ -218,6 +229,7 @@ def _download_sentinel_scene(
         ),
         field_geom,
         paths["nir"],
+        tags=band_tags,
     )
     scl_path = clip_asset_to_field(
         sign_planetary_computer_href(
@@ -226,11 +238,15 @@ def _download_sentinel_scene(
         field_geom,
         paths["scl"],
     )
-    ndvi_path = compute_sentinel_ndvi(red_path, nir_path, scl_path, paths["ndvi"])
+    ndvi_path = compute_sentinel_ndvi(
+        red_path, nir_path, scl_path, paths["ndvi"], boa_offset=boa_offset
+    )
     return {
         "scene_id": feature["id"],
         "scene_date": scene_date.date().isoformat(),
         "cloud_cover": round(feature_cloud_cover(feature), 3),
+        "processing_baseline": baseline,
+        "boa_add_offset": boa_offset,
         "status": "complete",
         "raw_tiffs": {
             "red": _relative_to_repo(red_path),
