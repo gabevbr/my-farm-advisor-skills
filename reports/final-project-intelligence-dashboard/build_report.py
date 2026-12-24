@@ -2137,7 +2137,7 @@ def build(
     bullets(
         pdf,
         [
-            "**AI coding agent:** an OpenCode coding assistant (Claude-family model, as recorded in `DASHBOARD_INFO.md`) worked inside the repository to scaffold the subskill, write and refactor the Python modules, debug Plotly 7 compatibility, write offline tests, run the visual figure review, and draft documentation and this report builder.",
+            "**AI coding agent:** an OpenCode coding assistant worked inside the repository to scaffold the subskill, write and refactor the Python modules, debug Plotly 7 compatibility, write offline tests, run the visual figure review, and draft documentation and this report builder.",
             "**Data tools/services (not generative AI):** Planetary Computer STAC for Sentinel-2, NASA POWER API, USDA Common Spatial Boundaries, USDA CDL/NASS tables, ISRIC SoilGrids rasters, and the official Iowa Geodata SSURGO county package. These are deterministic data providers.",
             "**Runtime environment:** Python 3.14 virtualenv with pandas, GeoPandas, Rasterio, Plotly, Streamlit, Kaleido/Chrome for gallery export, and fpdf2/Pillow/matplotlib for the report.",
         ],

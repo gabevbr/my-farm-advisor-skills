@@ -365,7 +365,7 @@ leaves unconnected rather than interpolating.
 
 ### Tools and models used
 
-- **AI coding agent:** an OpenCode coding assistant (Claude-family model) worked inside
+- **AI coding agent:** an OpenCode coding assistant worked inside
   this repository to scaffold the subskill, write and refactor the Python modules,
   debug Plotly 7 compatibility, write offline tests, run the visual figure review, and
   draft the documentation. It also interpreted command output from the runtime build and
