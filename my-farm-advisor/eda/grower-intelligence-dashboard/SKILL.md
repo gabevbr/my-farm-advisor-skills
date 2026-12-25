@@ -45,7 +45,9 @@ From the repository root, with a My Farm Advisor runtime already built:
 export DATA_PIPELINE_DATA_ROOT="$HOME/my-farm-advisor-runtime"
 P="$HOME/my-farm-advisor-runtime/data-pipeline/.venv/bin/python"
 
-# Build the scored tables, map GeoJSON, summary, and manifest.
+# Build the scored tables, map GeoJSON, summary, and manifest for a grower.
+# The demo runtime ships ia-grower / iowa-demo-farm, il-grower / illinois-demo-farm,
+# and ne-grower / nebraska-demo-farm (10 fields each).
 $P my-farm-advisor/eda/grower-intelligence-dashboard/run_grower_dashboard.py \
     --grower ia-grower --farm iowa-demo-farm --reference-year 2023
 
@@ -55,7 +57,8 @@ $P -m streamlit run my-farm-advisor/eda/grower-intelligence-dashboard/app.py
 
 The CLI defaults to every farm under the grower; `--farm` narrows it. Use `--dry-run`
 for a scored summary without writing, `--no-pixels` for a fast pass using manifest scene
-statistics, and `--out` to override the runtime output directory.
+statistics, and `--out` to override the runtime output directory. The app sidebar
+switches between all growers/farms present in the runtime.
 
 Derived outputs land under
 `${DATA_PIPELINE_DATA_ROOT}/data-pipeline/growers/<grower_slug>/derived/dashboards/<grower_slug>_intelligence/`.

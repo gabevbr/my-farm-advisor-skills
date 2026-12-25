@@ -6,9 +6,16 @@ Why this exists
 The canonical My Farm Advisor SSURGO ingest uses the USDA Soil Data Access
 (SDA) web service. In environments where ``sdmdataaccess.sc.egov.usda.gov`` is
 unreachable, this helper builds the same ``*_full_ssurgo.csv`` /
-``ssurgo_full.csv`` tables from the official SSURGO county distribution
-(shapefile + ``comp.txt`` / ``chorizon.txt`` / ``mapunit.txt``) published by
-NRCS through the Iowa Geodata S3 mirror.
+``ssurgo_full.csv`` tables from an official NRCS SSURGO distribution:
+
+* a county package (shapefile + ``comp.txt`` / ``chorizon.txt`` /
+  ``mapunit.txt``), e.g. the Iowa Geodata S3 mirror; or
+* the official NRCS state ``SQLite SSURGO (Geopackages)`` file, read from its
+  ``mupolygon`` / ``component`` / ``chorizon`` / ``mapunit`` tables via
+  ``--sqlite-gpkg``.
+
+The output schema, weighting, and field-level caveats are identical for both
+routes.
 
 The output preserves the canonical SSURGO column names expected by
 ``soil_topsoil_metrics`` and adds ``area_share`` (map-unit polygon share of the
@@ -18,11 +25,21 @@ missing values stay empty.
 
 Usage::
 
+    # County ZIP package route (Iowa demo farm)
     python scripts/ingest_ssurgo_county.py \
         --data-root "$HOME/my-farm-advisor-runtime" \
         --grower ia-grower --farm iowa-demo-farm \
         --zip-url https://iowageodata2.s3.us-east-2.amazonaws.com/geoscientificInformation/surficial/soils/Soils_SSURGO/soils_SSURGO_55.zip \
         --county-name Kossuth --survey-area IA109
+
+    # Official NRCS state SQLite SSURGO GeoPackage route (Illinois/Nebraska)
+    python scripts/ingest_ssurgo_county.py \
+        --data-root "$HOME/my-farm-advisor-runtime" \
+        --grower il-grower --farm illinois-demo-farm \
+        --sqlite-gpkg /path/to/SQLite_SSURGO_IL.gpkg \
+        --county-name Iroquois --survey-area IL075 \
+        --state IL --state-name Illinois \
+        --vintage "2026-10-01 (NRCS SQLite SSURGO, October 2026)"
 """
 
 from __future__ import annotations
@@ -110,6 +127,98 @@ def _read_pipe_table(path: Path, columns: list[str], wanted: list[str]) -> pd.Da
     return frame
 
 
+def _clean_table(frame: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
+    missing = [column for column in columns if column not in frame.columns]
+    if missing:
+        raise ValueError(f"SSURGO table missing expected columns {missing}")
+    frame = frame[columns].copy()
+    for column in frame.columns:
+        if frame[column].dtype == object or str(frame[column].dtype).startswith("string"):
+            frame[column] = (
+                frame[column]
+                .astype(str)
+                .str.strip()
+                .str.strip('"')
+                .replace({"": np.nan, "nan": np.nan, "None": np.nan})
+            )
+    return frame
+
+
+def _read_gpkg_tables(gpkg_path: Path, mukeys: set[str]) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Read only the SSURGO tables/components needed for the intersecting map units."""
+    import sqlite3
+
+    mukeys = sorted({str(mukey).strip() for mukey in mukeys if str(mukey).strip()})
+    if not mukeys:
+        empty = pd.DataFrame()
+        return empty, empty, empty
+    con = sqlite3.connect(f"file:{gpkg_path}?mode=ro", uri=True)
+    try:
+        placeholders = ",".join("?" for _ in mukeys)
+        comp = pd.read_sql_query(
+            "SELECT mukey, cokey, compname, comppct_r, drainagecl, majcompflag "
+            f"FROM component WHERE mukey IN ({placeholders})",
+            con,
+            params=mukeys,
+        )
+        cokoys = sorted({str(cokey).strip() for cokey in comp["cokey"] if str(cokey).strip()})
+        if cokoys:
+            cokey_ph = ",".join("?" for _ in cokoys)
+            chor = pd.read_sql_query(
+                "SELECT chkey, cokey, hzdept_r, hzdepb_r, om_r, ph1to1h2o_r, awc_r, "
+                "claytotal_r, sandtotal_r, silttotal_r, dbthirdbar_r, cec7_r, kwfact "
+                f"FROM chorizon WHERE cokey IN ({cokey_ph})",
+                con,
+                params=cokoys,
+            )
+        else:
+            chor = pd.DataFrame()
+        mapunit = pd.read_sql_query(
+            f"SELECT mukey, muname, musym FROM mapunit WHERE mukey IN ({placeholders})",
+            con,
+            params=mukeys,
+        )
+    finally:
+        con.close()
+    comp = _clean_table(
+        comp, ["mukey", "cokey", "compname", "comppct_r", "drainagecl", "majcompflag"]
+    )
+    chor = _clean_table(
+        chor,
+        [
+            "chkey",
+            "cokey",
+            "hzdept_r",
+            "hzdepb_r",
+            "om_r",
+            "ph1to1h2o_r",
+            "awc_r",
+            "claytotal_r",
+            "sandtotal_r",
+            "silttotal_r",
+            "dbthirdbar_r",
+            "cec7_r",
+            "kwfact",
+        ],
+    )
+    mapunit = _clean_table(mapunit, ["mukey", "muname", "musym"])
+    comp["mukey"] = comp["mukey"].astype(str).str.strip()
+    comp["cokey"] = comp["cokey"].astype(str).str.strip()
+    chor["cokey"] = chor["cokey"].astype(str).str.strip()
+    mapunit["mukey"] = mapunit["mukey"].astype(str).str.strip()
+    return comp, chor, mapunit
+
+
+def _sha256_file(path: Path) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _download_zip(url: str, target: Path, timeout: int = 300) -> None:
     if target.is_file() and target.stat().st_size > 0:
         return
@@ -140,10 +249,14 @@ def ingest(
     data_root: Path,
     grower_slug: str,
     farm_slug: str,
-    zip_url: str,
+    zip_url: str | None = None,
     county_name: str,
     survey_area: str,
     meta: dict[str, Any],
+    sqlite_gpkg: Path | None = None,
+    state: str = "IA",
+    state_name: str = "Iowa",
+    vintage: str | None = None,
 ) -> dict[str, Any]:
     if not (data_root / "growers").is_dir() and (data_root / "data-pipeline" / "growers").is_dir():
         data_root = data_root / "data-pipeline"
@@ -151,79 +264,6 @@ def ingest(
     boundary_path = farm_root / "boundary" / "field_boundaries.geojson"
     if not boundary_path.is_file():
         raise FileNotFoundError(f"field boundaries missing: {boundary_path}")
-    zip_dir = data_root / "shared" / "soil_ssurgo_county"
-    zip_path = zip_dir / f"soils_SSURGO_{survey_area}.zip"
-    _download_zip(zip_url, zip_path)
-
-    with zipfile.ZipFile(zip_path) as archive:
-        names = archive.namelist()
-        shape_member = next(
-            (name for name in names if name.lower().endswith("soilmu_a_" + survey_area.lower() + ".shp")),
-            None,
-        )
-        mdb_member = next((name for name in names if name.lower().endswith(".mdb")), None)
-        tabular_members = [
-            name
-            for name in names
-            if "/tabular/" in name.lower()
-            and name.split("/")[-1].split(".")[0].lower() in {"comp", "chorizon", "mapunit"}
-        ]
-        if shape_member is None or mdb_member is None or len(tabular_members) < 3:
-            raise FileNotFoundError(
-                f"expected soilmu_a_{survey_area}.shp, .mdb, and tabular text files in {zip_path.name}"
-            )
-        shape_stem = shape_member[:-4].lower()
-        shape_members = [name for name in names if name.lower().startswith(shape_stem)]
-        extract_root = zip_dir / "extracted" / survey_area
-        extract_root.mkdir(parents=True, exist_ok=True)
-        archive.extractall(extract_root, members=shape_members + [mdb_member] + tabular_members)
-
-    try:
-        from access_parser import AccessParser
-    except ImportError as exc:  # pragma: no cover - environment-specific
-        raise RuntimeError(
-            "ingest_ssurgo_county.py needs the optional 'access-parser' package to read the SSURGO .mdb schema"
-        ) from exc
-
-    mdb_candidates = list(extract_root.rglob(Path(mdb_member).name))
-    if not mdb_candidates:
-        raise FileNotFoundError(f"extracted SSURGO .mdb missing under {extract_root}")
-    db = AccessParser(str(mdb_candidates[0]))
-
-    def _table_path(stem: str) -> Path:
-        matches = list(extract_root.rglob(f"{stem}.txt"))
-        if not matches:
-            raise FileNotFoundError(f"extracted {stem}.txt missing under {extract_root}")
-        return matches[0]
-
-    comp_schema = list(db.parse_table("component").keys())
-    chor_schema = list(db.parse_table("chorizon").keys())
-    map_schema = list(db.parse_table("mapunit").keys())
-
-    want_comp = ["mukey", "cokey", "compname", "comppct_r", "drainagecl", "majcompflag"]
-    want_chor = [
-        "chkey",
-        "cokey",
-        "hzdept_r",
-        "hzdepb_r",
-        "om_r",
-        "ph1to1h2o_r",
-        "awc_r",
-        "claytotal_r",
-        "sandtotal_r",
-        "silttotal_r",
-        "dbthirdbar_r",
-        "cec7_r",
-        "kwfact",
-    ]
-    want_map = ["mukey", "muname", "musym"]
-    comp = _read_pipe_table(_table_path("comp"), comp_schema, want_comp)
-    chor = _read_pipe_table(_table_path("chorizon"), chor_schema, want_chor)
-    mapunit = _read_pipe_table(_table_path("mapunit"), map_schema, want_map)
-    comp["mukey"] = comp["mukey"].astype(str).str.strip()
-    comp["cokey"] = comp["cokey"].astype(str).str.strip()
-    chor["cokey"] = chor["cokey"].astype(str).str.strip()
-    mapunit["mukey"] = mapunit["mukey"].astype(str).str.strip()
 
     fields = gpd.read_file(boundary_path)
     if fields.crs is None:
@@ -231,14 +271,73 @@ def ingest(
     fields = fields.to_crs("EPSG:4326")
     fields["field_id"] = fields["field_id"].astype(str)
     bounds = tuple(fields.total_bounds)
-    # Locate the extracted shapefile directly.
-    shapefile_candidates = list(extract_root.rglob(Path(shape_member).name))
-    if not shapefile_candidates:
-        raise FileNotFoundError(f"extracted shapefile missing under {extract_root}")
-    shape_path = shapefile_candidates[0]
-    polygons = gpd.read_file(shape_path, bbox=bounds)
-    if polygons.crs is None:
-        polygons = polygons.set_crs("EPSG:4326")
+
+    zip_path: Path | None = None
+    extract_root: Path | None = None
+    shape_member: str | None = None
+    mdb_member: str | None = None
+
+    if sqlite_gpkg is not None:
+        sqlite_gpkg = sqlite_gpkg.expanduser().resolve()
+        if not sqlite_gpkg.is_file():
+            raise FileNotFoundError(f"SSURGO SQLite GeoPackage missing: {sqlite_gpkg}")
+        polygons = gpd.read_file(sqlite_gpkg, layer="mupolygon", bbox=bounds)
+        if polygons.crs is None:
+            polygons = polygons.set_crs("EPSG:4326")
+        polygons = polygons.to_crs("EPSG:4326")
+        if survey_area and "areasymbol" in polygons.columns:
+            polygons = polygons[
+                polygons["areasymbol"].astype(str).str.upper() == survey_area.upper()
+            ].copy()
+        if polygons.empty:
+            raise ValueError(
+                f"no SSURGO mupolygon features matched survey area {survey_area} inside field bounds"
+            )
+        polygons["MUKEY"] = polygons["mukey"].astype(str).str.strip()
+    else:
+        if not zip_url:
+            raise ValueError("zip_url is required unless sqlite_gpkg is provided")
+        zip_dir = data_root / "shared" / "soil_ssurgo_county"
+        zip_path = zip_dir / f"soils_SSURGO_{survey_area}.zip"
+        _download_zip(zip_url, zip_path)
+
+        with zipfile.ZipFile(zip_path) as archive:
+            names = archive.namelist()
+            shape_member = next(
+                (
+                    name
+                    for name in names
+                    if name.lower().endswith("soilmu_a_" + survey_area.lower() + ".shp")
+                ),
+                None,
+            )
+            mdb_member = next((name for name in names if name.lower().endswith(".mdb")), None)
+            tabular_members = [
+                name
+                for name in names
+                if "/tabular/" in name.lower()
+                and name.split("/")[-1].split(".")[0].lower() in {"comp", "chorizon", "mapunit"}
+            ]
+            if shape_member is None or mdb_member is None or len(tabular_members) < 3:
+                raise FileNotFoundError(
+                    f"expected soilmu_a_{survey_area}.shp, .mdb, and tabular text files in {zip_path.name}"
+                )
+            shape_stem = shape_member[:-4].lower()
+            shape_members = [name for name in names if name.lower().startswith(shape_stem)]
+            extract_root = zip_dir / "extracted" / survey_area
+            extract_root.mkdir(parents=True, exist_ok=True)
+            archive.extractall(extract_root, members=shape_members + [mdb_member] + tabular_members)
+
+        shapefile_candidates = list(extract_root.rglob(Path(shape_member).name))
+        if not shapefile_candidates:
+            raise FileNotFoundError(f"extracted shapefile missing under {extract_root}")
+        shape_path = shapefile_candidates[0]
+        polygons = gpd.read_file(shape_path, bbox=bounds)
+        if polygons.crs is None:
+            polygons = polygons.set_crs("EPSG:4326")
+        polygons = polygons.to_crs("EPSG:4326")
+        polygons["MUKEY"] = polygons["MUKEY"].astype(str).str.strip()
+
     polygons = polygons.to_crs("EPSG:5070")
     fields_proj = fields.to_crs("EPSG:5070")
     fields_proj["field_area_m2"] = fields_proj.geometry.area
@@ -256,6 +355,57 @@ def ingest(
     shares["area_share"] = shares["area_share"] / shares.groupby("field_id")["area_share"].transform("sum")
 
     mukeys = set(shares["MUKEY"])
+    if sqlite_gpkg is not None:
+        comp, chor, mapunit = _read_gpkg_tables(sqlite_gpkg, mukeys)
+    else:
+        assert extract_root is not None and mdb_member is not None
+        try:
+            from access_parser import AccessParser
+        except ImportError as exc:  # pragma: no cover - environment-specific
+            raise RuntimeError(
+                "ingest_ssurgo_county.py needs the optional 'access-parser' package to read the SSURGO .mdb schema"
+            ) from exc
+
+        mdb_candidates = list(extract_root.rglob(Path(mdb_member).name))
+        if not mdb_candidates:
+            raise FileNotFoundError(f"extracted SSURGO .mdb missing under {extract_root}")
+        db = AccessParser(str(mdb_candidates[0]))
+
+        def _table_path(stem: str) -> Path:
+            matches = list(extract_root.rglob(f"{stem}.txt"))
+            if not matches:
+                raise FileNotFoundError(f"extracted {stem}.txt missing under {extract_root}")
+            return matches[0]
+
+        comp_schema = list(db.parse_table("component").keys())
+        chor_schema = list(db.parse_table("chorizon").keys())
+        map_schema = list(db.parse_table("mapunit").keys())
+
+        want_comp = ["mukey", "cokey", "compname", "comppct_r", "drainagecl", "majcompflag"]
+        want_chor = [
+            "chkey",
+            "cokey",
+            "hzdept_r",
+            "hzdepb_r",
+            "om_r",
+            "ph1to1h2o_r",
+            "awc_r",
+            "claytotal_r",
+            "sandtotal_r",
+            "silttotal_r",
+            "dbthirdbar_r",
+            "cec7_r",
+            "kwfact",
+        ]
+        want_map = ["mukey", "muname", "musym"]
+        comp = _read_pipe_table(_table_path("comp"), comp_schema, want_comp)
+        chor = _read_pipe_table(_table_path("chorizon"), chor_schema, want_chor)
+        mapunit = _read_pipe_table(_table_path("mapunit"), map_schema, want_map)
+        comp["mukey"] = comp["mukey"].astype(str).str.strip()
+        comp["cokey"] = comp["cokey"].astype(str).str.strip()
+        chor["cokey"] = chor["cokey"].astype(str).str.strip()
+        mapunit["mukey"] = mapunit["mukey"].astype(str).str.strip()
+
     major = comp[comp["mukey"].isin(mukeys) & (comp["majcompflag"].str.lower() == "yes")].copy()
     covered = set(major["mukey"])
     fallback = comp[comp["mukey"].isin(mukeys - covered)].copy()
@@ -379,19 +529,21 @@ def ingest(
     mapunit_share["soil_source"] = "ssurgo"
     mapunit_share.to_csv(tables_dir / f"{prefix}_ssurgo_mapunit_composition.csv", index=False)
 
-    provenance = {
+    is_sqlite = sqlite_gpkg is not None
+    provenance: dict[str, Any] = {
         "source": "ssurgo",
         "provider": "USDA NRCS Soil Survey Geographic (SSURGO) database",
         "survey_area": survey_area,
         "county": county_name,
-        "state": "IA",
-        "zip_url": zip_url,
-        "zip_path": str(zip_path),
-        "zip_bytes": zip_path.stat().st_size,
-        "zip_sha256": __import__("hashlib").sha256(zip_path.read_bytes()).hexdigest(),
+        "state": state,
+        "state_name": state_name,
+        "source_format": "sqlite-gpkg" if is_sqlite else "county-zip",
         "license": "USDA public domain",
-        "vintage": meta.get("publication_date", "unknown"),
-        "attribution": f"USDA NRCS SSURGO, Soil Survey Area {survey_area} ({county_name} County, Iowa)",
+        "vintage": vintage or meta.get("publication_date", "unknown"),
+        "attribution": (
+            f"USDA NRCS SSURGO, Soil Survey Area {survey_area} "
+            f"({county_name} County, {state_name})"
+        ),
         "grower_slug": grower_slug,
         "farm_slug": farm_slug,
         "ingested_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
@@ -404,11 +556,29 @@ def ingest(
             "mapunit_composition": str(tables_dir / f"{prefix}_ssurgo_mapunit_composition.csv"),
         },
         "notes": [
-            "Built from the official county SSURGO distribution instead of SDA because sdmdataaccess.sc.egov.usda.gov was unreachable.",
+            (
+                "Built from the official NRCS state SQLite SSURGO GeoPackage instead of "
+                "SDA because sdmdataaccess.sc.egov.usda.gov was unreachable."
+                if is_sqlite
+                else "Built from the official county SSURGO distribution instead of SDA "
+                "because sdmdataaccess.sc.egov.usda.gov was unreachable."
+            ),
             "Field averages weight each horizon by thickness x component percentage x map-unit area share inside the field.",
             "Runs use major components only; minor components are not fabricated.",
         ],
     }
+    if is_sqlite:
+        assert sqlite_gpkg is not None
+        provenance["sqlite_gpkg_url"] = meta.get("sqlite_gpkg_url", "unknown")
+        provenance["sqlite_gpkg_path"] = str(sqlite_gpkg)
+        provenance["sqlite_gpkg_bytes"] = sqlite_gpkg.stat().st_size
+        provenance["sqlite_gpkg_sha256"] = _sha256_file(sqlite_gpkg)
+    else:
+        assert zip_path is not None
+        provenance["zip_url"] = zip_url
+        provenance["zip_path"] = str(zip_path)
+        provenance["zip_bytes"] = zip_path.stat().st_size
+        provenance["zip_sha256"] = _sha256_file(zip_path)
     provenance_path = farm_root / "manifests" / "ssurgo_provenance.json"
     provenance_path.parent.mkdir(parents=True, exist_ok=True)
     provenance_path.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
@@ -421,17 +591,34 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--grower", default="ia-grower")
     parser.add_argument("--farm", default="iowa-demo-farm")
     parser.add_argument("--zip-url", default=DEFAULT_URL)
+    parser.add_argument(
+        "--sqlite-gpkg",
+        default=None,
+        help="Official NRCS state SQLite SSURGO GeoPackage (.gpkg); bypasses county zip ingest.",
+    )
+    parser.add_argument("--state", default="IA", help="Two-letter state code for provenance.")
+    parser.add_argument("--state-name", default="Iowa", help="State name for provenance.")
+    parser.add_argument("--vintage", default=None, help="Publication date/version string for provenance.")
     parser.add_argument("--county-name", default="Kossuth")
     parser.add_argument("--survey-area", default="IA109")
     args = parser.parse_args(argv)
+    default_vintage = (
+        "2015-08-18 (Iowa Geodata mirror 2017)"
+        if args.sqlite_gpkg is None and args.state.upper() == "IA"
+        else "unknown"
+    )
     result = ingest(
         data_root=Path(args.data_root).expanduser().resolve(),
         grower_slug=args.grower,
         farm_slug=args.farm,
-        zip_url=args.zip_url,
+        zip_url=None if args.sqlite_gpkg else args.zip_url,
         county_name=args.county_name,
         survey_area=args.survey_area,
-        meta={"publication_date": "2015-08-18 (Iowa Geodata mirror 2017)"},
+        meta={"publication_date": args.vintage or default_vintage},
+        sqlite_gpkg=Path(args.sqlite_gpkg) if args.sqlite_gpkg else None,
+        state=args.state,
+        state_name=args.state_name,
+        vintage=args.vintage or default_vintage,
     )
     print("SSURGO ingest complete:")
     print(result["summary"].round(2).to_string(index=False))

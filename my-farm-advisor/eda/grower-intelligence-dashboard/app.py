@@ -148,7 +148,7 @@ with st.sidebar:
     )
     st.divider()
     st.caption(
-        "Data: USDA NRCS SSURGO (IA109), ISRIC SoilGrids 250 m, Sentinel-2 SR NDVI, "
+        "Data: USDA NRCS SSURGO + ISRIC SoilGrids 250 m, Sentinel-2 SR NDVI, "
         "NASA POWER weather, USDA CDL. All scores are decision-support screening tools."
     )
 
@@ -389,8 +389,8 @@ with tabs[0]:
     st.markdown("#### Relationship between field indicators")
     st.plotly_chart(charts.fig_correlation_heatmap(fields), width="stretch", config={"displaylogo": False})
     st.caption(
-        "Correlations are descriptive over the fields with complete data; with 10 fields they are "
-        "exploratory and not causal."
+        "Correlations are descriptive over the fields with complete data; with one grower's "
+        "field portfolio they are exploratory and not causal."
     )
 
 # ---------------------------------- Soil ----------------------------------- #
@@ -509,7 +509,7 @@ with tabs[1]:
 with tabs[2]:
     st.markdown("### Weather and climate context")
     st.caption(
-        "Southwest/west Iowa growing season (April 1 – October 31). Daily GDD uses base 10 °C with "
+        "Growing season (April 1 – October 31). Daily GDD uses base 10 °C with "
         "both TMIN and TMAX capped at 30 °C; heat day is TMAX ≥ 32 °C; longest dry run is the longest "
         "June–August run with precipitation < 1 mm."
     )

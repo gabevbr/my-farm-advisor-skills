@@ -4,7 +4,7 @@ Everything this subskill reads is a runtime artifact produced by the My Farm Adv
 pipeline. The CLI/app never downloads boundaries, imagery, weather, CDL, or soil data
 itself; the only helper that touches source archives is
 `scripts/ingest_ssurgo_county.py`, which rebuilds the canonical runtime soil tables from
-an official county package when requested.
+an official NRCS county package or state SQLite SSURGO GeoPackage when requested.
 
 `--data-root` may be the runtime base (the directory containing `data-pipeline/`) or the
 `data-pipeline/` directory itself. `DATA_PIPELINE_DATA_ROOT` is used when `--data-root`
@@ -184,4 +184,4 @@ Warnings are printed, written to `grower_summary.json`, and recorded in `manifes
 - No lab soil tests, management records, planting dates, hybrids, or yield data.
 - No 2024–2025 CDL labels; weather years beyond 2023 are climate context only.
 - No daily or interpolated NDVI.
-- No fabricated SSURGO attributes for fields missing from the county package.
+- No fabricated SSURGO attributes for fields missing from the official NRCS package/GeoPackage.

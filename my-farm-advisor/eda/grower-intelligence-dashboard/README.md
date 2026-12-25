@@ -3,10 +3,19 @@
 **Integrated Field Intelligence & Scouting Priority** — a grower-level Row Crop
 Intelligence Data Dashboard built from the My Farm Advisor runtime.
 
-For the `ia-grower` / `iowa-demo-farm` runtime it loads all 10 fields (6,409 acres,
-Kossuth County, Iowa), joins field boundaries, SSURGO and SoilGrids soil evidence,
-Sentinel-2 NDVI, NASA POWER weather, and CDL crop history, scores each field with
-deterministic formulas, and serves the result as a Streamlit + Plotly application.
+The demo runtime carries three grower/farm portfolios, 10 fields each (30 fields total):
+
+| Grower | Farm | Location | Fields | 2023 Sentinel-2 scenes |
+| --- | --- | --- | --- | --- |
+| `ia-grower` | `iowa-demo-farm` | Kossuth County, Iowa | `ia-r1`–`ia-r10` | 99 (plus 2021–2022 on `ia-r3`) |
+| `il-grower` | `illinois-demo-farm` | Iroquois County, Illinois | `il-r1`–`il-r10` | 76 |
+| `ne-grower` | `nebraska-demo-farm` | York County, Nebraska | `ne-r1`–`ne-r10` | 80 |
+
+For the selected grower the dashboard loads every field under that grower, joins field
+boundaries, SSURGO and SoilGrids soil evidence, Sentinel-2 NDVI, NASA POWER weather, and
+CDL crop history, scores each field with deterministic formulas, and serves the result as
+a Streamlit + Plotly application. The sidebar switches between growers, farm scope, and
+reference year.
 
 ## Skill at a glance
 
@@ -69,13 +78,15 @@ tables. The runtime virtualenv must include the packages in
 export DATA_PIPELINE_DATA_ROOT="$HOME/my-farm-advisor-runtime"
 P="$HOME/my-farm-advisor-runtime/data-pipeline/.venv/bin/python"
 
-# Fast inspect without writing:
+# Fast inspect without writing (any grower):
 $P my-farm-advisor/eda/grower-intelligence-dashboard/run_grower_dashboard.py \
     --grower ia-grower --farm iowa-demo-farm --reference-year 2023 --dry-run
 
-# Write tables, GeoJSON boundaries, summary, and manifest:
-$P my-farm-advisor/eda/grower-intelligence-dashboard/run_grower_dashboard.py \
-    --grower ia-grower --farm iowa-demo-farm --reference-year 2023
+# Write tables, GeoJSON boundaries, summary, and manifest for each grower:
+for grower in ia-grower il-grower ne-grower; do
+  $P my-farm-advisor/eda/grower-intelligence-dashboard/run_grower_dashboard.py \
+      --grower "$grower" --reference-year 2023
+done
 ```
 
 Omit `--farm` to include every farm under the grower — the grower-level default.
@@ -116,10 +127,10 @@ Inputs are read from the built runtime (`${DATA_PIPELINE_DATA_ROOT}/data-pipelin
 - `growers/<grower>/farms/<farm>/fields/<field_slug>/satellite/sentinel/manifest.json`
   and the NDVI rasters it references
 
-Outputs are written to:
+Outputs are written per grower to:
 
 ```text
-${DATA_PIPELINE_DATA_ROOT}/data-pipeline/growers/ia-grower/derived/dashboards/ia-grower_intelligence/
+${DATA_PIPELINE_DATA_ROOT}/data-pipeline/growers/<grower>/derived/dashboards/<grower>_intelligence/
 ├── field_intelligence.csv          # one row per field, reference year
 ├── soil_source_comparison.csv      # SSURGO vs SoilGrids per field
 ├── field_year_metrics.csv          # field x year scores and weather
@@ -137,11 +148,14 @@ computes the same dataset in memory when launched.
 
 ## Data sources and honesty
 
-- **SSURGO** — official NRCS Kossuth County package (`IA109`, 2015 publication / 2017
-  Iowa Geodata mirror). In the build environment the USDA Soil Data Access host timed
-  out, so `scripts/ingest_ssurgo_county.py` builds the canonical `area_share`-weighted
-  field tables from the county package instead. This is documented in
-  [`PROVENANCE.md`](PROVENANCE.md) and the farm `ssurgo_provenance.json`.
+- **SSURGO** — official NRCS soil survey data. In the build environment the USDA Soil
+  Data Access host timed out, so `scripts/ingest_ssurgo_county.py` builds the canonical
+  `area_share`-weighted field tables from official NRCS distributions instead: the
+  Kossuth County (`IA109`, 2015 publication / 2017 Iowa Geodata mirror) county package
+  for Iowa, and the official state SQLite SSURGO GeoPackages for Iroquois County,
+  Illinois (`IL075`) and York County, Nebraska (`NE185`, 2026-10-01 publication). This is
+  documented in [`PROVENANCE.md`](PROVENANCE.md) and each farm's
+  `ssurgo_provenance.json`.
 - **SoilGrids 250 m** — ISRIC bands `soc`, `phh2o`, `cec`, `clay`, `sand`, `silt`,
   `bdod`, `nitrogen` over 0–5 / 5–15 / 15–30 cm, depth-weighted to 0–30 cm; organic
   matter is `soc (hg/cdm3) / 10 × 1.724`. It is a second source and fallback, not a
@@ -157,14 +171,18 @@ computes the same dataset in memory when launched.
 
 ## Limits
 
-- Scores are relative screening tools tuned for a 10-field demo portfolio and descriptive
-  comparison, not agronomic prescriptions or lab results.
-- Soil Health Scores cluster tightly (83.6–86.0 SSURGO) because all 10 fields have
-  poorly drained dominant SSURGO classes and similar high organic matter. Differences
-  of one or two points are not meaningful by themselves.
-- SoilGrids scores run systematically ~7–14 points higher than SSURGO (mean +11.6 pts)
-  because they lack drainage/AWC sub-scores and model organic matter lower; treat the
-  pair as a cross-check, not a truth hierarchy.
+- Scores are relative screening tools tuned for a 10-field-per-grower demo portfolio and
+  descriptive comparison, not agronomic prescriptions or lab results. Compare fields
+  within a grower; a score is not calibrated across states or soil regions.
+- Soil Health Scores for the Iowa farm cluster tightly (83.6–86.0 SSURGO) because all 10
+  fields have poorly drained dominant SSURGO classes and similar high organic matter.
+  Differences of one or two points are not meaningful by themselves. The Illinois farm
+  has a wider SSURGO range (67.3–82.4) driven by a sandier `il-r3`; the Nebraska farm has
+  its own range documented in [`DASHBOARD_INFO.md`](DASHBOARD_INFO.md).
+- SoilGrids scores run systematically higher than SSURGO (Iowa mean +11.6 pts) because
+  they lack drainage/AWC sub-scores and model organic matter lower; treat the pair as a
+  cross-check, not a truth hierarchy.
 - Weather values differ slightly between field grid cells but are not a field-level
   performance signal.
-- Only `ia-r3` has 2021–2022 NDVI in this runtime; the other nine fields have 2023.
+- Only `ia-r3` has 2021–2022 NDVI in this runtime; all other fields (including all 20
+  Illinois and Nebraska fields) have 2023 Sentinel-2 scenes only.

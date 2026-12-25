@@ -380,7 +380,10 @@ def fig_correlation_heatmap(fields: pd.DataFrame) -> go.Figure:
         y=-0.22,
         xref="paper",
         yref="paper",
-        text="Small sample (10 fields); descriptive only. Weather is shared across fields and excluded from this correlation.",
+        text=(
+            f"Small sample ({len(numeric)} fields); descriptive only. Weather is shared across "
+            "fields and excluded from this correlation."
+        ),
         showarrow=False,
         font=dict(size=10, color="#4B5563"),
         xanchor="left",

@@ -14,3 +14,5 @@ pyarrow>=15
 
 # Optional: only for scripts/ingest_ssurgo_county.py reading the SSURGO .mdb schema.
 # access-parser>=1.1
+# Optional: only to unpack official NRCS SQLite SSURGO .7z archives before ingest.
+# py7zr>=1.0

@@ -356,6 +356,11 @@ fallback) soil evidence, Sentinel-2 NDVI, NASA POWER weather, and CDL crop histo
 every field under one grower, scores each field with deterministic formulas (Soil Health
 Score, Field Variability Rating, Crop Stress Indicator, Scouting Priority Score), writes
 runtime tables plus a manifest, and serves an interactive Streamlit + Plotly dashboard.
+The demo runtime carries three grower/farm portfolios of 10 fields each (30 fields):
+`ia-grower` / `iowa-demo-farm` (Kossuth County, IA), `il-grower` /
+`illinois-demo-farm` (Iroquois County, IL), and `ne-grower` / `nebraska-demo-farm`
+(York County, NE). The app sidebar switches grower, farm scope, reference year, and
+field.
 
 ### Dependencies
 
@@ -369,8 +374,9 @@ not the system interpreter:
 
 Required packages: `streamlit>=1.40`, `plotly>=5.20`, `pandas>=2.0`, `numpy>=1.26`,
 `geopandas>=0.14`, `rasterio>=1.3`, `pyarrow>=15`. Optional: `kaleido` + Chrome
-(`plotly_get_chrome`) for static gallery rendering, and `access-parser` only for the
-SSURGO county-package ingest helper. The current runtime already has these installed.
+(`plotly_get_chrome`) for static gallery rendering, `access-parser` for the SSURGO
+county-package ZIP ingest route, and `py7zr` only to unpack the official NRCS state
+SQLite SSURGO GeoPackage archives. The current runtime already has these installed.
 
 ### Run the dashboard
 
@@ -378,18 +384,23 @@ SSURGO county-package ingest helper. The current runtime already has these insta
 export DATA_PIPELINE_DATA_ROOT="$HOME/my-farm-advisor-runtime"
 P="$HOME/my-farm-advisor-runtime/data-pipeline/.venv/bin/python"
 
-# Build scored tables, boundaries, summary, and manifest from the runtime.
+# Build scored tables, boundaries, summary, and manifest for one grower, or all three.
 $P my-farm-advisor/eda/grower-intelligence-dashboard/run_grower_dashboard.py \
     --grower ia-grower --farm iowa-demo-farm --reference-year 2023
+for grower in il-grower ne-grower; do
+  $P my-farm-advisor/eda/grower-intelligence-dashboard/run_grower_dashboard.py \
+      --grower "$grower" --reference-year 2023
+done
 
 # Launch the interactive Streamlit app (default http://localhost:8501).
 $P -m streamlit run my-farm-advisor/eda/grower-intelligence-dashboard/app.py
 ```
 
 Omit `--farm` to include every farm under the grower (grower-level default). The app
-sidebar can switch grower/farm/reference year/field; `--dry-run`, `--no-pixels`, and
-`--out DIR` are also available on the CLI. The app recomputes the same dataset in memory
-if the CLI has not been run first.
+sidebar switches between the three demo growers (`ia-grower`, `il-grower`, `ne-grower`),
+farm scope, reference year, and field; `--dry-run`, `--no-pixels`, and `--out DIR` are
+also available on the CLI. The app recomputes the same dataset in memory if the CLI has
+not been run first.
 
 ### Runtime data locations
 

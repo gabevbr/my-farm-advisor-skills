@@ -34,8 +34,10 @@ File-level navigation for the `grower-intelligence-dashboard` subskill. Start wi
 ## Scripts
 
 - [`scripts/ingest_ssurgo_county.py`](scripts/ingest_ssurgo_county.py) — builds
-  canonical `area_share`-weighted SSURGO field tables from the official Kossuth County
-  package when USDA Soil Data Access is unreachable.
+  canonical `area_share`-weighted SSURGO field tables from an official NRCS SSURGO
+  distribution when USDA Soil Data Access is unreachable: a county package
+  (`--zip-url`, used for Iowa `IA109`) or the official state SQLite SSURGO GeoPackage
+  (`--sqlite-gpkg`, used for Illinois `IL075` and Nebraska `NE185`).
 - [`scripts/render_gallery.py`](scripts/render_gallery.py) — renders reviewed static
   gallery PNGs with Kaleido/Chrome.
 
