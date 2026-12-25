@@ -396,6 +396,13 @@ done
 $P -m streamlit run my-farm-advisor/eda/grower-intelligence-dashboard/app.py
 ```
 
+The same dashboard is hosted at <https://my-farm-advisor.world-building-advisor.com/>
+(Dokploy compose service `my-farm-advisor-dashboard`). The container image carries code
+and dependencies only; on first start it downloads a minimal runtime snapshot (metadata,
+derived tables, 255 Sentinel-2 NDVI rasters, shared SoilGrids stats) from workspace
+FileX/S3 into `/data`. Snapshot export/upload and Dokploy configuration are documented in
+[`eda/grower-intelligence-dashboard/deploy/README.md`](eda/grower-intelligence-dashboard/deploy/README.md).
+
 Omit `--farm` to include every farm under the grower (grower-level default). The app
 sidebar switches between the three demo growers (`ia-grower`, `il-grower`, `ne-grower`),
 farm scope, reference year, and field; `--dry-run`, `--no-pixels`, and `--out DIR` are

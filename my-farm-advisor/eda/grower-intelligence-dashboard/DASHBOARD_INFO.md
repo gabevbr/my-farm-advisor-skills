@@ -321,6 +321,14 @@ and 0 warnings:
 | `il-grower` | Illinois | 76 | 99 | precip 544.68 mm, GDD 1,893.49, peak NDVI 0.862, Soil Health 79.50, Variability 70.72, Crop Stress 10.02, Scouting 18.42 |
 | `ne-grower` | Nebraska | 80 | 103 | precip 381.99 mm, GDD 2,175.12, peak NDVI 0.870, Soil Health 82.79, Variability 39.08, Crop Stress 30.92, Scouting 36.49 |
 
+The hosted deployment at <https://my-farm-advisor.world-building-advisor.com/> was
+verified after Dokploy built the image from this branch: the container log shows the
+43.2 MB runtime snapshot downloaded, extracted, and Streamlit started in 5.5 s; the
+`/_stcore/health` endpoint returns `200 ok`; and a headless-browser render of `/` shows
+the connected app with the title, Iowa Grower header, 10 fields, 0 warnings, and the
+KPI cards. The same 43 MB snapshot was extracted locally and passed the three-grower
+pipeline check with 0 warnings before upload.
+
 All 30 fields score from `SSURGO (primary)` with SoilGrids 250 m present as the second
 source/cross-check. The app loads all three growers from the sidebar and produces the
 same 13 Plotly figures and 6 tabs for each selection.
@@ -567,7 +575,9 @@ most uniform canopy (76.68).
   SQLite SSURGO GeoPackages for Illinois and Nebraska. These are deterministic data
   providers.
 - **Runtime environment:** Python 3.14 virtualenv with Pandas, GeoPandas, Rasterio,
-  Plotly, Streamlit, and Kaleido/Chrome for static figure export.
+  Plotly, Streamlit, and Kaleido/Chrome for static figure export. The hosted container
+  uses `python:3.12-slim` with the same `requirements.txt` plus `boto3` for the runtime
+  snapshot download.
 
 ### What AI was used for
 
@@ -584,6 +594,10 @@ most uniform canopy (76.68).
 4. **Testing and QA:** authoring synthetic-runtime unit tests, running the Streamlit
    headless smoke test, rendering gallery PNGs, and checking them against the
    repository's five-point figure gate.
+5. **Deployment:** writing the container bundle (`deploy/`), the minimal runtime
+   snapshot exporter (`scripts/export_runtime_snapshot.py`), and the Dokploy compose
+   configuration; verifying the live site with container logs, health-checks, and a
+   headless-browser render.
 
 ### Human oversight and decisions
 
@@ -600,6 +614,10 @@ most uniform canopy (76.68).
 - Figure review was performed by inspecting rendered PNGs against the repository's
   five-point gate; fixes and the final verdict are recorded in
   [`references/figure-specs.md`](references/figure-specs.md) and the commit message.
+- The user approved hosted access; the app was deployed to
+  <https://my-farm-advisor.world-building-advisor.com/> through the workspace Dokploy
+  instance, with runtime data in workspace FileX/S3 and credentials only in Dokploy
+  environment variables (never committed).
 - Final validation, tests, commit, push, and PR remain human-visible actions in the
   repository; results are reported in the final response.
 

@@ -10,8 +10,10 @@ the demo runtime — 10 fields each, 30 fields total — for reference year 2023
 | `ne-grower` (Nebraska Grower) | `nebraska-demo-farm` (York County Demo Farm) | York County, Nebraska | `ne-r1`–`ne-r10` |
 
 The interactive product is the Streamlit app at
-[`../../app.py`](../../app.py), whose sidebar switches between all growers, farms,
-reference years, and fields found in the runtime. The committed PNGs under
+[`../../app.py`](../../app.py), also hosted at
+<https://my-farm-advisor.world-building-advisor.com/> (see
+[`../../deploy/README.md`](../../deploy/README.md)), whose sidebar switches between all
+growers, farms, reference years, and fields found in the runtime. The committed PNGs under
 [`output/`](output/) are the reviewed static gallery for all three portfolios — eight
 figures per grower in `output/<grower>/`, 24 PNGs total — kept small enough for the
 repository's `examples/**/output/` fixture exception. The same builders are rendered for

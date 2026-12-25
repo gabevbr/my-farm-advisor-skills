@@ -116,6 +116,12 @@ extraction, and `Runtime ready` lines, followed by Streamlit's
 and scores each grower from the snapshot; the sidebar switches between
 Iowa Grower, Illinois Grower, and Nebraska Grower (10 fields each).
 
+**Verified 2026-12-25:** Dokploy built the image from `final-project` and started
+the container; logs recorded the 43.2 MB snapshot downloaded, extracted, and
+`runtime ready in 5.5s`; `/_stcore/health` returned `200 ok`; and a headless-browser
+CDP render of `/` reached `CONNECTED`/`running` with the title, Iowa Grower header,
+10 fields, 0 warnings, the six tabs, and all KPI cards.
+
 ## What stays out of Git
 
 The snapshot tarball, runtime directory, FileX bucket, and Dokploy `.env` are

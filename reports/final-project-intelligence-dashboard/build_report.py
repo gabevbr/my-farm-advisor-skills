@@ -472,6 +472,7 @@ def build(
         f"Locations: {places()}",
         f"{total_fields} fields  ·  {fnum(total_acres, 1)} acres ({fnum(total_ha, 1)} ha)  ·  Reference year {ref_year}",
         f"Source runs generated: {date_short(runs[0]['generated'])}  ·  Branch: final-project  ·  PR #4",
+        "Hosted dashboard: https://my-farm-advisor.world-building-advisor.com/",
     ]:
         pdf.set_x(pdf.l_margin)
         pdf.multi_cell(CONTENT_W, 4.4, line, align="L")
@@ -827,6 +828,7 @@ def build(
             ["Supplementary Dashboard Info `.md`", "`DASHBOARD_INFO.md` covers project overview, dataset description, dashboard explanation, analytical interpretation, AI usage."],
             ["AI usage documentation", "Section 5 of `DASHBOARD_INFO.md` and section 9 of this report."],
             ["GitHub PR link and clean repository structure", f"Branch `final-project`, PR #4: {pr_url}; report lives under `reports/final-project-intelligence-dashboard/`."],
+            ["Live hosted dashboard", "https://my-farm-advisor.world-building-advisor.com/ — Dokploy compose service `my-farm-advisor-dashboard` built from `deploy/` and a non-committed runtime snapshot."],
         ],
         [62, 114],
         aligns=["L", "L"],
@@ -1296,7 +1298,9 @@ def build(
         "`my-farm-advisor/eda/grower-intelligence-dashboard/requirements.txt` "
         "(`streamlit`, `plotly`, `pandas`, `numpy`, `geopandas`, `rasterio`, `pyarrow`; "
         "optional `kaleido` + Chrome for static gallery export and `access-parser` for "
-        "the SSURGO county-package ingest). The umbrella `my-farm-advisor/README.md` "
+        "the SSURGO county-package ingest). The same app is hosted at "
+        "https://my-farm-advisor.world-building-advisor.com/ from the container bundle "
+        "in `deploy/` (see section 8). The umbrella `my-farm-advisor/README.md` "
         "records the same run instructions, runtime locations, and dependencies.",
         size=8.3,
     )
@@ -1614,9 +1618,15 @@ def build(
             + "), but a class label is not a management record.",
             "**Runtime and deployment.** Generated tables, rasters, and the SSURGO "
             "downloads live outside Git; reproducing the runs requires the built "
-            "runtimes. The dashboard is a local Streamlit app; a container-oriented "
-            "deployment bundle is included for optional hosted access, but no public "
-            "hosted link is asserted in this report yet.",
+            "runtimes. The dashboard runs locally with Streamlit and is also hosted at "
+            "https://my-farm-advisor.world-building-advisor.com/ (Dokploy compose "
+            "service `my-farm-advisor-dashboard`, bundle in `deploy/`). The container "
+            "image holds code and dependencies only; on first start it downloads a "
+            "43 MB minimal runtime snapshot (metadata, derived tables, 255 NDVI "
+            "rasters, shared SoilGrids table) from workspace FileX/S3 into `/data`. "
+            "The snapshot is built by `scripts/export_runtime_snapshot.py`, kept "
+            "outside Git, and the S3 credentials exist only in Dokploy's service "
+            "environment.",
         ],
         size=8.1,
     )
@@ -1635,8 +1645,8 @@ def build(
             "score) to show how rankings respond, and test whether region-specific "
             "weights would change the top of each list.",
             "Validate the regional soil/climate contrast with extension or NRCS "
-            "agronomists, and optionally deploy the Streamlit app to a hosted "
-            "environment with instructor access.",
+            "agronomists, and collect instructor/user feedback from the hosted app at "
+            "https://my-farm-advisor.world-building-advisor.com/.",
         ],
         size=8.2,
     )
@@ -1658,6 +1668,8 @@ def build(
             "  references/data-contract.md, references/figure-specs.md",
             "  src/grower_dashboard/      # loaders, metrics, pipeline, charts, naming, ndvi, manifest, cli, tests",
             "  scripts/ingest_ssurgo_county.py, scripts/render_gallery.py",
+            "  scripts/export_runtime_snapshot.py  # minimal snapshot for hosted deploy",
+            "  deploy/                    # Dockerfile, entrypoint.py, docker-compose.yml, runbook",
             "  examples/final-project/output/<grower>/*.png  # 8 reviewed figures × 3 growers",
             "reports/final-project-intelligence-dashboard/",
             "  build_report.py            # this PDF builder (reads 3 runtime runs + gallery)",
@@ -1688,6 +1700,12 @@ def build(
             "# Rebuild this report from the three runtime outputs and reviewed gallery:",
             "$P reports/final-project-intelligence-dashboard/build_report.py \\",
             '    --runs-root "$DATA_PIPELINE_DATA_ROOT/data-pipeline/growers"',
+            "",
+            "# Build and upload the minimal hosted runtime snapshot (see deploy/README.md):",
+            '"$P" my-farm-advisor/eda/grower-intelligence-dashboard/scripts/export_runtime_snapshot.py \\',
+            "    --out /tmp/opencode/runtime-snapshot.tar.gz",
+            "~/.local/bin/rclone copyto /tmp/opencode/runtime-snapshot.tar.gz \\",
+            "    filex:Files/my-farm-advisor-dashboard/runtime-snapshot.tar.gz",
             "",
             "# Repository validation and offline skill tests:",
             "./scripts/validate.sh",
@@ -1725,6 +1743,7 @@ def build(
             "**Repository validation:** `./scripts/validate.sh` passes with 0 warnings and 0 failures (required skill docs, provenance records, forbidden paths, asset policy).",
             "**Offline tests:** `test_metrics.py`, `test_pipeline.py`, `test_charts.py`, and `test_naming.py` pass on synthetic fixtures; formulas, figure builders, and friendly-label helpers are testable without Streamlit or a browser.",
             "**Headless dashboard smoke test:** Streamlit `AppTest` loads the app with **6 tabs, 13 Plotly charts, 0 exceptions/errors** for each of the three growers, and farm-scoped selection and field-detail changes are verified.",
+            "**Hosted deployment verification:** the Dokploy deployment of `my-farm-advisor-dashboard` built from this branch succeeded; container logs show the 43.2 MB snapshot downloaded, extracted, and Streamlit started in 5.5 s; `https://my-farm-advisor.world-building-advisor.com/_stcore/health` returns `200 ok` and a headless-browser render of `/` shows the connected app with the title, Iowa Grower header, 10 fields, 0 warnings, and all KPI cards.",
             f"**Demo runtime runs:** {total_fields} fields, {total_fields * len(runs[0]['weather_years'])} field-year rows, "
             f"{total_scenes} NDVI scenes, {total_inputs} hashed inputs, {total_outputs} hashed outputs "
             f"plus three `manifest.json` files, **{total_warnings} warnings** across the three runs.",
@@ -1746,7 +1765,8 @@ def build(
         "Runtime/app: `streamlit`, `plotly`, `pandas`, `numpy`, `geopandas`, `rasterio`, "
         "`pyarrow` (listed in `my-farm-advisor/eda/grower-intelligence-dashboard/"
         "requirements.txt`). Optional: `kaleido` + Chrome (`plotly_get_chrome`) for "
-        "static gallery export; `access-parser` for the SSURGO county-package ingest. "
+        "static gallery export; `access-parser` for the SSURGO county-package ingest; "
+        "`boto3` is added in the container image only for the runtime snapshot download. "
         "This report builder: `fpdf2`, `pandas`, `Pillow`, and `matplotlib` (for its "
         "bundled DejaVu fonts). No generative AI or network access is needed to run "
         "the dashboard or rebuild the report from existing runtimes.",
@@ -1779,6 +1799,7 @@ def build(
         [
             "**Code and architecture:** drafting `loaders.py`, `metrics.py`, `pipeline.py`, `charts.py`, `naming.py`, `ndvi.py`, `manifest.py`, `cli.py`, `app.py`, the SSURGO county/state-GeoPackage ingest helper, the multi-grower gallery renderer, and this report builder; keeping formulas in one module and tests offline.",
             "**Three-grower expansion and UX polish:** generalising the runtime to Illinois and Nebraska via the official NRCS SQLite SSURGO GeoPackages, adding friendly grower/farm labels, defaulting Field detail to the top-ranked scouting field, trimming reference-year choices to years with NDVI data, and adding context subtitles to gallery figures.",
+            "**Hosted deployment:** writing the container bundle (`deploy/Dockerfile`, `deploy/entrypoint.py`, `deploy/docker-compose.yml`, runbook), the minimal runtime-snapshot exporter, and the Dokploy compose service configuration; verifying the live site with container logs, health-checks, and a headless-browser session.",
             "**Debugging and figure review:** diagnosing the USDA Soil Data Access timeout and proposing the approved official routes; fixing Plotly 7 map API changes; diagnosing MapLibre label collision hiding on the Nebraska map (long field IDs replaced by short suffixes); implementing collision-aware pixel-space label placement and centred pH-band annotation for the soil scatter; fixing clipping and label collisions found during visual review.",
             "**Documentation and interpretation:** drafting `DASHBOARD_INFO.md`, the skill README/SKILL/PROVENANCE, example notes, and this report from generated numbers and verified runtime outputs across all three growers.",
             "**Testing and QA:** authoring synthetic-runtime unit tests (including naming), running the Streamlit headless smoke test across growers, rendering 24 gallery PNGs, checking them against the repository's five-point figure gate, and verifying the report PDF layout and numbers.",
@@ -1792,6 +1813,7 @@ def build(
             "The user approved the project narrative (**Integrated Field Intelligence & Scouting Priority**), the metric set, the Streamlit + Plotly stack, the SoilGrids fallback, and explicitly requested that both SSURGO and SoilGrids be included.",
             "The user approved expanding the demo to three growers (Iowa, Illinois, Nebraska; 30 fields total) and approved the official SSURGO ingest routes when the primary SDA endpoint timed out: county package for Iowa and NRCS state SQLite SSURGO GeoPackages for Illinois and Nebraska.",
             "The user selected the UX polish package (friendly grower/farm names, top-ranked default field detail, reference years trimmed to NDVI years, tighter captions), chose to regenerate the gallery and report across all three growers, and directed that hosting preparation wait until tweaks and the report were complete.",
+            "The user asked for hosted access and approved using the workspace Dokploy instance with the public repository; the dashboard was deployed on `my-farm-advisor.world-building-advisor.com` with runtime data in FileX/S3 and credentials held only in Dokploy environment variables.",
             "The user required reporting bugs/issues and awaiting approval before workarounds; the SDA timeout, approved alternate routes, SoilGrids conversion, missing 2021–2022 NDVI for Illinois/Nebraska, and MapLibre label collision behaviour were reported rather than hidden.",
             "No missing soil attributes were fabricated, no runtime data or downloaded bundles were committed, and 2024–2025 CDL labels were not invented past the project cutoff.",
             "Figure review was performed by inspecting rendered PNGs against the repository's five-point gate; fixes and final verdict are recorded in `references/figure-specs.md` and the commit message.",

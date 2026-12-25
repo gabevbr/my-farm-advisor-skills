@@ -36,6 +36,9 @@ It is not a single-field storyline (`field-season-storyline`) or a static EDA fi
 - Read [PROVENANCE.md](PROVENANCE.md) before changing sources or methods.
 - Open [examples/final-project/README.md](examples/final-project/README.md) to reproduce
   and verify the reviewed gallery.
+- Read [deploy/README.md](deploy/README.md) for the container bundle, minimal runtime
+  snapshot export, and hosted Dashboard at
+  <https://my-farm-advisor.world-building-advisor.com/>.
 
 ## Quick Run
 
