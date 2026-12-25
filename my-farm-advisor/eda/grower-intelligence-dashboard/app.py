@@ -13,8 +13,10 @@ rendered with honest source labels, coverage, and warnings.
 
 from __future__ import annotations
 
+import html
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -43,7 +45,9 @@ st.set_page_config(
 CSS = """
 <style>
 .block-container { padding-top: 1.2rem; padding-bottom: 2.5rem; max-width: 1500px; }
-.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem; margin: 0.4rem 0 1rem 0; }
+.kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; margin: 0.4rem 0 1rem 0; }
+@media (max-width: 900px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .kpi-grid { grid-template-columns: 1fr; } }
 .kpi-card { background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #0072B2; border-radius: 8px; padding: 0.85rem 1rem; }
 .kpi-card .label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: #475569; }
 .kpi-card .value { font-size: 1.65rem; font-weight: 700; color: #0f172a; line-height: 1.25; }
@@ -60,7 +64,11 @@ CSS = """
 .rank-body { flex: 1; min-width: 0; }
 .rank-title { font-weight: 650; color: #0f172a; }
 .rank-sub { font-size: 0.78rem; color: #64748b; }
-.note-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.75rem 0.9rem; font-size: 0.9rem; color: #334155; }
+.note-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.75rem 0.9rem; font-size: 0.9rem; color: #334155; line-height: 1.45; }
+.note-box .note-line { margin-bottom: 0.28rem; }
+.note-box .note-line:last-child { margin-bottom: 0; }
+.note-box strong { color: #0f172a; }
+.note-box code { background: #e2e8f0; color: #0f172a; padding: 0.05rem 0.32rem; border-radius: 4px; font-size: 0.85em; }
 h1 { font-size: 2.0rem !important; }
 </style>
 """
@@ -79,6 +87,14 @@ def _fmt(value: object, digits: int = 1, suffix: str = "", dash: str = "—") ->
 
 def _badge(text: str, kind: str = "grey") -> str:
     return f'<span class="badge badge-{kind}">{text}</span>'
+
+
+def _inline_html(text: str) -> str:
+    """Escape text for HTML blocks, then render **bold** and `code` spans."""
+    escaped = html.escape(str(text))
+    escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
+    escaped = re.sub(r"`([^`]+)`", r"<code>\1</code>", escaped)
+    return escaped
 
 
 @st.cache_data(show_spinner="Loading grower assets and scoring fields...")
@@ -355,10 +371,10 @@ if not fields.empty:
         f"{coverage.get('fields_with_ssurgo', 0)} SSURGO-scored fields; SoilGrids 250 m provides a "
         f"second source and cross-check ({coverage.get('fields_with_soilgrids', 0)} fields)."
     )
+    interpretation.append(f"**Crop mix ({dataset.reference_year}):** {crop_summary}")
     st.markdown(
         '<div class="note-box">'
-        + "<br>".join(f"• {line}" for line in interpretation)
-        + f"<br>• **Crop mix ({dataset.reference_year}):** {crop_summary}"
+        + "".join(f'<div class="note-line">• {_inline_html(line)}</div>' for line in interpretation)
         + "</div>",
         unsafe_allow_html=True,
     )
