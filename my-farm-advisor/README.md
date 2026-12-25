@@ -432,7 +432,8 @@ ${DATA_PIPELINE_DATA_ROOT}/data-pipeline/growers/<grower>/derived/dashboards/<gr
 
 Nothing generated or downloaded is committed with the skill; only reviewed static
 gallery PNGs live under
-`my-farm-advisor/eda/grower-intelligence-dashboard/examples/final-project/output/`.
+`my-farm-advisor/eda/grower-intelligence-dashboard/examples/final-project/output/<grower>/`
+(eight figures each for `ia-grower`, `il-grower`, and `ne-grower`, 24 PNGs total).
 
 ### Documentation
 

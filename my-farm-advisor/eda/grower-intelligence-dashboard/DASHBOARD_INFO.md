@@ -293,9 +293,21 @@ done
 $P -m streamlit run my-farm-advisor/eda/grower-intelligence-dashboard/app.py
 ```
 
+**Hosted access:** the same app is deployed at
+<https://my-farm-advisor.world-building-advisor.com/> via the container bundle in
+[`deploy/`](deploy/README.md) (Dokploy compose service `my-farm-advisor-dashboard`). The
+image carries code and dependencies only; on first start it downloads the minimal runtime
+snapshot (metadata, derived tables, NDVI rasters, shared SoilGrids table) from workspace
+FileX/S3 into `/data`. The snapshot is produced by
+`scripts/export_runtime_snapshot.py`, kept outside Git, and contains all three growers
+(30 fields) so the sidebar works identically to the local run.
+
 Optional static figure export is documented in
 [`examples/final-project/README.md`](examples/final-project/README.md); the reviewed
-gallery is committed under `examples/final-project/output/`.
+gallery is committed under `examples/final-project/output/<grower>/` (eight figures per
+grower, 24 PNGs across Iowa, Illinois, and Nebraska). The final report PDF under
+`reports/final-project-intelligence-dashboard/` embeds all 24 figures and the
+three-grower findings.
 
 ### 3.7 Verified demo run snapshots
 

@@ -79,11 +79,28 @@ def _natural_key(value: object) -> tuple:
     return tuple((0, int(part)) if part.isdigit() else (1, part.casefold()) for part in parts)
 
 
-def _style(fig: go.Figure, *, title: str, height: int = 420) -> go.Figure:
+def _title_dict(title: str, context: str = "") -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "text": title,
+        "x": 0.01,
+        "xanchor": "left",
+        "font": dict(size=17, color=PALETTE["ink"]),
+    }
+    if context:
+        payload["subtitle"] = {
+            "text": context,
+            "font": dict(size=12, color="#64748B"),
+        }
+    return payload
+
+
+def _style(
+    fig: go.Figure, *, title: str, height: int = 420, context: str = ""
+) -> go.Figure:
     fig.update_layout(
-        title=dict(text=title, x=0.01, xanchor="left", font=dict(size=17, color=PALETTE["ink"])),
+        title=_title_dict(title, context),
         height=height,
-        margin=dict(l=24, r=24, t=62, b=36),
+        margin=dict(l=24, r=24, t=82 if context else 62, b=36),
         paper_bgcolor="white",
         plot_bgcolor="white",
         font=dict(color=PALETTE["ink"], size=12),
@@ -120,11 +137,130 @@ def _crop_color(crop: str) -> str:
     return extra[index]
 
 
-def fig_soil_scatter(fields: pd.DataFrame) -> go.Figure:
-    data = fields.dropna(subset=["soil_ph", "soil_om_pct"]).copy()
+def _boxes_overlap(a: tuple[float, float, float, float], b: tuple[float, float, float, float], pad: float) -> bool:
+    return not (
+        a[2] + pad < b[0]
+        or b[2] + pad < a[0]
+        or a[3] + pad < b[1]
+        or b[3] + pad < a[1]
+    )
+
+
+def _circle_hits_box(cx: float, cy: float, radius: float, box: tuple[float, float, float, float], pad: float) -> bool:
+    nearest_x = min(max(cx, box[0]), box[2])
+    nearest_y = min(max(cy, box[1]), box[3])
+    return (nearest_x - cx) ** 2 + (nearest_y - cy) ** 2 < (radius + pad) ** 2
+
+
+def _place_scatter_labels(
+    labels: list[str],
+    xs: list[float],
+    ys: list[float],
+    radii: list[float],
+    *,
+    x_range: tuple[float, float],
+    y_range: tuple[float, float],
+    plot_width: float = 830.0,
+    plot_height: float = 360.0,
+    obstacles: list[tuple[str, float, float]] | None = None,
+) -> dict[int, tuple[float, float, bool]]:
+    """Greedy collision-free label offsets in pixel space around scatter bubbles."""
+    span_x = max(x_range[1] - x_range[0], 1e-9)
+    span_y = max(y_range[1] - y_range[0], 1e-9)
+    px = [(value - x_range[0]) / span_x * plot_width for value in xs]
+    py = [(value - y_range[0]) / span_y * plot_height for value in ys]
+    widths = [6.4 * len(str(text)) + 10.0 for text in labels]
+    height = 17.0
+    angle_order = [
+        0.0,
+        90.0,
+        180.0,
+        270.0,
+        45.0,
+        135.0,
+        225.0,
+        315.0,
+        22.5,
+        67.5,
+        112.5,
+        157.5,
+        202.5,
+        247.5,
+        292.5,
+        337.5,
+    ]
+    placed_boxes: list[tuple[float, float, float, float]] = []
+    for text, ox, oy in obstacles or []:
+        width = 6.4 * len(text) + 10.0
+        cx = (ox - x_range[0]) / span_x * plot_width
+        cy = (oy - y_range[0]) / span_y * plot_height
+        placed_boxes.append((cx - width / 2.0, cy - height / 2.0, cx + width / 2.0, cy + height / 2.0))
+
+    order = sorted(
+        range(len(labels)),
+        key=lambda i: (
+            -sum(
+                1
+                for j in range(len(labels))
+                if j != i and math.hypot(px[i] - px[j], py[i] - py[j]) < 78.0
+            ),
+            str(labels[i]),
+        ),
+    )
+    offsets: dict[int, tuple[float, float, bool]] = {}
+    for index in order:
+        width = widths[index]
+        own_cx, own_cy = px[index], py[index]
+        chosen: tuple[float, float, float, float, float] | None = None
+        for gap in (4.0, 10.0, 18.0, 28.0, 40.0, 54.0, 70.0, 88.0, 108.0, 130.0):
+            for angle in angle_order:
+                ux = math.cos(math.radians(angle))
+                uy = math.sin(math.radians(angle))
+                support = abs(ux) * width / 2.0 + abs(uy) * height / 2.0
+                distance = radii[index] + gap + support
+                cx = own_cx + ux * distance
+                cy = own_cy + uy * distance
+                box = (cx - width / 2.0, cy - height / 2.0, cx + width / 2.0, cy + height / 2.0)
+                if (
+                    box[0] < 3.0
+                    or box[1] < 3.0
+                    or box[2] > plot_width - 3.0
+                    or box[3] > plot_height - 3.0
+                ):
+                    continue
+                if any(
+                    _circle_hits_box(px[j], py[j], radii[j], box, 3.0)
+                    for j in range(len(labels))
+                ):
+                    continue
+                if any(_boxes_overlap(box, other, 4.0) for other in placed_boxes):
+                    continue
+                chosen = (cx, cy, box[0], box[1], distance)
+                placed_boxes.append(box)
+                break
+            if chosen is not None:
+                break
+        if chosen is None:
+            # Deterministic fallback: push right of the bubble.
+            distance = radii[index] + 10.0 + width / 2.0
+            cx = own_cx + distance
+            cy = own_cy
+            box = (cx - width / 2.0, cy - height / 2.0, cx + width / 2.0, cy + height / 2.0)
+            placed_boxes.append(box)
+            chosen = (cx, cy, box[0], box[1], distance)
+        cx, cy, _, _, distance = chosen
+        dx = cx - own_cx
+        dy = cy - own_cy
+        show_arrow = distance - support > radii[index] + 16.0
+        offsets[index] = (dx, dy, show_arrow)
+    return offsets
+
+
+def fig_soil_scatter(fields: pd.DataFrame, *, context: str = "") -> go.Figure:
+    data = fields.dropna(subset=["soil_ph", "soil_om_pct"]).reset_index(drop=True)
     if data.empty:
         return placeholder_figure("No soil pH / organic matter data available for this grower.")
-    data = data.sort_values("field_id", key=lambda s: s.map(_natural_key))
+    data = data.sort_values("field_id", key=lambda s: s.map(_natural_key)).reset_index(drop=True)
     fig = px.scatter(
         data,
         x="soil_ph",
@@ -151,52 +287,82 @@ def fig_soil_scatter(fields: pd.DataFrame) -> go.Figure:
         marker_line_color="white",
         hoverlabel=dict(bgcolor="white"),
     )
-    label_directions = (
-        (20, 0, "left", "middle"),      # middle right
-        (0, 24, "center", "bottom"),    # top center
-        (-16, 16, "right", "bottom"),   # top left
-        (0, -24, "center", "top"),      # bottom center
-        (16, -16, "left", "top"),       # bottom right
-        (-20, 0, "right", "middle"),    # middle left
-    )
-    for index, (_, row) in enumerate(data.iterrows()):
-        xshift, yshift, xanchor, yanchor = label_directions[index % len(label_directions)]
-        fig.add_annotation(
-            x=float(row["soil_ph"]),
-            y=float(row["soil_om_pct"]),
-            xref="x",
-            yref="y",
-            text=str(row["field_id"]),
-            showarrow=False,
-            xshift=xshift,
-            yshift=yshift,
-            xanchor=xanchor,
-            yanchor=yanchor,
-            font=dict(size=11, color=PALETTE["ink"]),
-            bgcolor="rgba(255,255,255,0.72)",
-            borderpad=1,
-        )
-    fig.add_vrect(x0=6.0, x1=7.0, fillcolor="#009E73", opacity=0.08, line_width=0, layer="below")
     y_max = float(data["soil_om_pct"].max()) if data["soil_om_pct"].notna().any() else 5.0
     y_min = float(data["soil_om_pct"].min()) if data["soil_om_pct"].notna().any() else 0.0
     y_pad = max((y_max - y_min) * 0.14, 0.25)
     x_max = float(data["soil_ph"].max()) if data["soil_ph"].notna().any() else 7.5
     x_min = float(data["soil_ph"].min()) if data["soil_ph"].notna().any() else 5.5
     x_pad = max((x_max - x_min) * 0.14, 0.12)
-    fig.add_annotation(
-        x=6.5,
-        y=y_max + y_pad * 0.65,
-        text="pH 6–7 optimum band",
-        showarrow=False,
-        font=dict(size=11, color="#065F46"),
+    x_range = (x_min - x_pad, x_max + x_pad)
+    y_range = (y_min - y_pad, y_max + y_pad)
+    band_lo = max(6.0, x_range[0])
+    band_hi = min(7.0, x_range[1])
+    band_obstacles: list[tuple[str, float, float]] = []
+    if band_hi > band_lo:
+        band_x = (band_lo + band_hi) / 2.0
+        band_y = y_range[1] - y_pad * 0.35
+        band_obstacles.append(("pH 6–7 optimum band", band_x, band_y))
+    if "area_acres" in data.columns:
+        areas = pd.to_numeric(data["area_acres"], errors="coerce")
+        fill_value = float(areas.min()) if areas.notna().any() else 1.0
+        areas = areas.fillna(fill_value).astype(float)
+    else:
+        areas = pd.Series([1.0] * len(data))
+    max_area = float(areas.max()) if float(areas.max()) > 0 else 1.0
+    radii = [
+        0.5 * 38.0 * math.sqrt(max(float(area), 0.0) / max_area) + 2.0
+        for area in areas
+    ]
+    offsets = _place_scatter_labels(
+        data["field_id"].astype(str).tolist(),
+        data["soil_ph"].astype(float).tolist(),
+        data["soil_om_pct"].astype(float).tolist(),
+        radii,
+        x_range=x_range,
+        y_range=y_range,
+        obstacles=band_obstacles,
     )
-    fig.update_xaxes(title="Topsoil pH (0–30 cm)", range=[x_min - x_pad, x_max + x_pad])
-    fig.update_yaxes(title="Organic matter (%)", range=[y_min - y_pad, y_max + y_pad])
+    for index, (_, row) in enumerate(data.iterrows()):
+        dx, dy, show_arrow = offsets[index]
+        fig.add_annotation(
+            x=float(row["soil_ph"]),
+            y=float(row["soil_om_pct"]),
+            xref="x",
+            yref="y",
+            text=str(row["field_id"]),
+            showarrow=show_arrow,
+            arrowhead=0,
+            arrowwidth=1,
+            arrowcolor="#64748B",
+            xshift=int(round(dx)),
+            yshift=int(round(dy)),
+            xanchor="center",
+            yanchor="middle",
+            font=dict(size=11, color=PALETTE["ink"]),
+            bgcolor="rgba(255,255,255,0.88)",
+            borderpad=1,
+        )
+    fig.add_vrect(x0=6.0, x1=7.0, fillcolor="#009E73", opacity=0.08, line_width=0, layer="below")
+    if band_hi > band_lo:
+        fig.add_annotation(
+            x=band_x,
+            y=band_y,
+            text="pH 6–7 optimum band",
+            showarrow=False,
+            font=dict(size=11, color="#065F46"),
+        )
+    fig.update_xaxes(title="Topsoil pH (0–30 cm)", range=list(x_range))
+    fig.update_yaxes(title="Organic matter (%)", range=list(y_range))
     fig.update_layout(coloraxis_colorbar=dict(title="Soil Health<br>Score"))
-    return _style(fig, title="Soil condition: pH vs organic matter (bubble = field acreage)", height=460)
+    return _style(
+        fig,
+        title="Soil condition: pH vs organic matter (bubble = field acreage)",
+        height=460,
+        context=context,
+    )
 
 
-def fig_soil_components(fields: pd.DataFrame) -> go.Figure:
+def fig_soil_components(fields: pd.DataFrame, *, context: str = "") -> go.Figure:
     components = [
         ("organic_matter", "soil_contrib_organic_matter"),
         ("ph", "soil_contrib_ph"),
@@ -240,10 +406,15 @@ def fig_soil_components(fields: pd.DataFrame) -> go.Figure:
     fig.update_layout(barmode="stack", legend_title_text="Weighted contribution")
     fig.update_xaxes(title="Weighted points toward Soil Health Score (0–100)", range=[0, 102])
     fig.update_yaxes(title="")
-    return _style(fig, title="Soil Health Score composition by field", height=460)
+    return _style(
+        fig,
+        title="Soil Health Score composition by field",
+        height=460,
+        context=context,
+    )
 
 
-def fig_ndvi_by_field(fields: pd.DataFrame, year: int) -> go.Figure:
+def fig_ndvi_by_field(fields: pd.DataFrame, year: int, *, context: str = "") -> go.Figure:
     data = fields.dropna(subset=["ndvi_peak"]).copy()
     if data.empty:
         return placeholder_figure(f"No valid Sentinel-2 NDVI scenes for {year}.")
@@ -294,10 +465,15 @@ def fig_ndvi_by_field(fields: pd.DataFrame, year: int) -> go.Figure:
     fig.update_xaxes(title="Peak valid scene NDVI", range=[0, 1.05])
     fig.update_yaxes(title="")
     fig.update_layout(legend_title_text="CDL crop")
-    return _style(fig, title=f"Peak-season NDVI by field ({year})", height=460)
+    return _style(
+        fig,
+        title=f"Peak-season NDVI by field ({year})",
+        height=460,
+        context=context,
+    )
 
 
-def fig_scouting_priority(fields: pd.DataFrame) -> go.Figure:
+def fig_scouting_priority(fields: pd.DataFrame, *, context: str = "") -> go.Figure:
     data = fields.dropna(subset=["scouting_priority_score"]).copy()
     if data.empty:
         return placeholder_figure("Scouting Priority Score unavailable (needs NDVI, variability and soil).")
@@ -323,10 +499,12 @@ def fig_scouting_priority(fields: pd.DataFrame) -> go.Figure:
     fig.update_xaxes(title="Scouting Priority Score (0–100, higher = scout sooner)", range=[0, 108])
     fig.update_yaxes(title="")
     fig.update_layout(legend_title_text="CDL crop")
-    return _style(fig, title="Scouting priority across fields", height=460)
+    return _style(
+        fig, title="Scouting priority across fields", height=460, context=context
+    )
 
 
-def fig_correlation_heatmap(fields: pd.DataFrame) -> go.Figure:
+def fig_correlation_heatmap(fields: pd.DataFrame, *, context: str = "") -> go.Figure:
     columns = {
         "ndvi_peak": "Peak NDVI",
         "ndvi_peak_spread": "NDVI spread",
@@ -363,14 +541,12 @@ def fig_correlation_heatmap(fields: pd.DataFrame) -> go.Figure:
         )
     )
     fig.update_layout(
-        title=dict(
-            text=f"Relationships between field indicators (n = {len(numeric)} fields with data)",
-            x=0.01,
-            xanchor="left",
-            font=dict(size=17, color=PALETTE["ink"]),
+        title=_title_dict(
+            f"Relationships between field indicators (n = {len(numeric)} fields with data)",
+            context,
         ),
         height=560,
-        margin=dict(l=24, r=24, t=82, b=90),
+        margin=dict(l=24, r=24, t=102 if context else 82, b=90),
         paper_bgcolor="white",
         font=dict(color=PALETTE["ink"], size=11),
     )
@@ -391,7 +567,12 @@ def fig_correlation_heatmap(fields: pd.DataFrame) -> go.Figure:
     return fig
 
 
-def fig_rotation_heatmap(crop_history: pd.DataFrame, field_order: list[str] | None = None) -> go.Figure:
+def fig_rotation_heatmap(
+    crop_history: pd.DataFrame,
+    field_order: list[str] | None = None,
+    *,
+    context: str = "",
+) -> go.Figure:
     if crop_history is None or crop_history.empty:
         return placeholder_figure("No CDL crop history available.")
     frame = crop_history.copy()
@@ -451,12 +632,17 @@ def fig_rotation_heatmap(crop_history: pd.DataFrame, field_order: list[str] | No
     )
     fig.update_xaxes(title="CDL year", type="category")
     fig.update_yaxes(title="", autorange="reversed")
-    fig.update_layout(title=dict(text="Crop rotation history (dominant CDL class)", x=0.01, xanchor="left", font=dict(size=17, color=PALETTE["ink"])))
-    fig.update_layout(height=max(420, 32 * len(pivot) + 150), margin=dict(l=24, r=24, t=70, b=40), paper_bgcolor="white", font=dict(color=PALETTE["ink"], size=12))
+    fig.update_layout(title=_title_dict("Crop rotation history (dominant CDL class)", context))
+    fig.update_layout(
+        height=max(440 if context else 420, 32 * len(pivot) + (170 if context else 150)),
+        margin=dict(l=24, r=24, t=90 if context else 70, b=40),
+        paper_bgcolor="white",
+        font=dict(color=PALETTE["ink"], size=12),
+    )
     return fig
 
 
-def fig_crop_acres(fields: pd.DataFrame) -> go.Figure:
+def fig_crop_acres(fields: pd.DataFrame, *, context: str = "") -> go.Figure:
     data = fields.dropna(subset=["crop"]).copy()
     if data.empty:
         return placeholder_figure("No crop labels available for the reference year.")
@@ -474,10 +660,12 @@ def fig_crop_acres(fields: pd.DataFrame) -> go.Figure:
     fig.update_layout(showlegend=False)
     fig.update_xaxes(title="Acres")
     fig.update_yaxes(title="")
-    return _style(fig, title="Crop acreage in reference year", height=360)
+    return _style(fig, title="Crop acreage in reference year", height=360, context=context)
 
 
-def fig_weather_trend(summary: dict[str, Any], selected_year: int) -> go.Figure:
+def fig_weather_trend(
+    summary: dict[str, Any], selected_year: int, *, context: str = ""
+) -> go.Figure:
     rows = summary.get("weather_by_year") or []
     if not rows:
         return placeholder_figure("No weather summary available.")
@@ -546,9 +734,12 @@ def fig_weather_trend(summary: dict[str, Any], selected_year: int) -> go.Figure:
     fig.update_traces(cliponaxis=False, selector=dict(type="bar"))
     fig.update_traces(cliponaxis=False, selector=dict(type="scatter"))
     fig.update_layout(
-        title=dict(text="Season weather by year (April 1 – October 31; grower-wide NASA POWER series)", x=0.01, xanchor="left", font=dict(size=17, color=PALETTE["ink"])),
-        height=520,
-        margin=dict(l=24, r=24, t=90, b=40),
+        title=_title_dict(
+            "Season weather by year (April 1 – October 31; grower-wide NASA POWER series)",
+            context,
+        ),
+        height=540 if context else 520,
+        margin=dict(l=24, r=24, t=112 if context else 90, b=40),
         showlegend=False,
         paper_bgcolor="white",
         plot_bgcolor="white",
@@ -559,7 +750,9 @@ def fig_weather_trend(summary: dict[str, Any], selected_year: int) -> go.Figure:
     return fig
 
 
-def fig_weather_detail(weather_daily: pd.DataFrame, field_id: str, year: int) -> go.Figure:
+def fig_weather_detail(
+    weather_daily: pd.DataFrame, field_id: str, year: int, *, context: str = ""
+) -> go.Figure:
     if weather_daily is None or weather_daily.empty:
         return placeholder_figure("Daily weather table not available.")
     frame = weather_daily[
@@ -600,9 +793,9 @@ def fig_weather_detail(weather_daily: pd.DataFrame, field_id: str, year: int) ->
     )
     fig.add_hline(y=32.0, line_dash="dot", line_color=PALETTE["orange"], row=2, col=1, annotation_text="32 °C heat threshold", annotation_position="top left")
     fig.update_layout(
-        title=dict(text=f"Season weather detail — {field_id} {year}", x=0.01, xanchor="left", font=dict(size=17, color=PALETTE["ink"])),
-        height=520,
-        margin=dict(l=24, r=24, t=90, b=40),
+        title=_title_dict(f"Season weather detail — {field_id} {year}", context),
+        height=540 if context else 520,
+        margin=dict(l=24, r=24, t=112 if context else 90, b=40),
         legend=dict(orientation="h", y=1.08, x=0),
         paper_bgcolor="white",
         plot_bgcolor="white",
@@ -633,6 +826,8 @@ def fig_field_storyline(
     field_id: str,
     year: int,
     crop: str = "",
+    *,
+    context: str = "",
 ) -> go.Figure:
     scene_frame = scenes[
         (scenes["field_id"].astype(str) == str(field_id)) & (scenes["year"].astype(int) == int(year))
@@ -713,9 +908,9 @@ def fig_field_storyline(
     if crop:
         title += f" ({crop})"
     fig.update_layout(
-        title=dict(text=title, x=0.01, xanchor="left", font=dict(size=17, color=PALETTE["ink"])),
-        height=560,
-        margin=dict(l=24, r=24, t=86, b=40),
+        title=_title_dict(title, context),
+        height=580 if context else 560,
+        margin=dict(l=24, r=24, t=108 if context else 86, b=40),
         paper_bgcolor="white",
         plot_bgcolor="white",
         font=dict(color=PALETTE["ink"], size=12),
@@ -725,7 +920,9 @@ def fig_field_storyline(
     return fig
 
 
-def fig_soil_source_comparison(soil_comparison: pd.DataFrame) -> go.Figure:
+def fig_soil_source_comparison(
+    soil_comparison: pd.DataFrame, *, context: str = ""
+) -> go.Figure:
     """Paired per-field Soil Health Score: SSURGO primary vs SoilGrids cross-check.
 
     Scores cluster in a narrow band, so a per-field dumbbell plot is far more
@@ -806,6 +1003,7 @@ def fig_soil_source_comparison(soil_comparison: pd.DataFrame) -> go.Figure:
         fig,
         title=f"Soil Health Score by source (mean gap {mean_gap:+.1f} pts; agreement check, not a ranking)",
         height=480,
+        context=context,
     )
     styled.update_layout(
         legend=dict(
@@ -816,7 +1014,7 @@ def fig_soil_source_comparison(soil_comparison: pd.DataFrame) -> go.Figure:
             xanchor="left",
             title_text="",
         ),
-        margin=dict(l=24, r=24, t=96, b=44),
+        margin=dict(l=24, r=24, t=116 if context else 96, b=44),
     )
     return styled
 
@@ -825,6 +1023,8 @@ def fig_soil_property_comparison(
     soil_comparison: pd.DataFrame,
     metric: str = "om_pct",
     label: str = "Organic matter (%)",
+    *,
+    context: str = "",
 ) -> go.Figure:
     """Per-field grouped bars comparing a SoilGrids property with SSURGO."""
     ssurgo_col = f"ssurgo_{metric}"
@@ -866,11 +1066,16 @@ def fig_soil_property_comparison(
     values = pd.to_numeric(long["value"], errors="coerce")
     upper = float(values.max()) * 1.15 if values.notna().any() else 1.0
     fig.update_yaxes(title=label, range=[0, upper])
-    styled = _style(fig, title=f"{label}: SSURGO vs SoilGrids 250 m", height=440)
+    styled = _style(
+        fig,
+        title=f"{label}: SSURGO vs SoilGrids 250 m",
+        height=440,
+        context=context,
+    )
     styled.update_layout(
         legend_title_text="",
         legend=dict(orientation="h", y=1.015, yanchor="bottom", x=0.01, xanchor="left"),
-        margin=dict(l=24, r=24, t=96, b=44),
+        margin=dict(l=24, r=24, t=116 if context else 96, b=44),
     )
     return styled
 
@@ -910,6 +1115,8 @@ def fig_map(
     boundaries_geojson: dict[str, Any],
     fields: pd.DataFrame,
     metric: str,
+    *,
+    context: str = "",
 ) -> go.Figure:
     config = MAP_METRICS.get(metric)
     if config is None:
@@ -985,13 +1192,22 @@ def fig_map(
         )
     labels = plot.dropna(subset=["latitude", "longitude"]) if {"latitude", "longitude"}.issubset(plot.columns) else pd.DataFrame()
     if not labels.empty:
+        # MapLibre hides colliding long labels; short field suffixes (r1..r10)
+        # keep every field labelled while the grower prefix is in the subtitle
+        # and full field IDs remain in hover/tables.
+        label_text = labels["field_id"].astype(str)
+        suffixes = label_text.map(
+            lambda value: value.split("-", 1)[1] if "-" in value else value
+        )
+        if suffixes.duplicated().any():
+            suffixes = label_text
         fig.add_trace(
             go.Scattermap(
                 lat=labels["latitude"],
                 lon=labels["longitude"],
                 mode="markers+text",
                 marker=dict(size=6, color=PALETTE["ink"]),
-                text=labels["field_id"].astype(str),
+                text=suffixes.tolist(),
                 textposition="top center",
                 textfont=dict(size=12, color=PALETTE["ink"]),
                 hoverinfo="skip",
@@ -999,9 +1215,9 @@ def fig_map(
             )
         )
     fig.update_layout(
-        title=dict(text=f"Field map — {config['label']}", x=0.01, xanchor="left", font=dict(size=17, color=PALETTE["ink"])),
-        height=660,
-        margin=dict(l=12, r=12, t=58, b=68),
+        title=_title_dict(f"Field map — {config['label']}", context),
+        height=680 if context else 660,
+        margin=dict(l=12, r=12, t=76 if context else 58, b=68),
         map=dict(style="open-street-map", center=center, zoom=zoom),
         paper_bgcolor="white",
         font=dict(color=PALETTE["ink"], size=12),

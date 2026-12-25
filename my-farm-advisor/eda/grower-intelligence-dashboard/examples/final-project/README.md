@@ -5,16 +5,17 @@ the demo runtime — 10 fields each, 30 fields total — for reference year 2023
 
 | Grower | Farm | Location | Fields |
 | --- | --- | --- | --- |
-| `ia-grower` | `iowa-demo-farm` | Kossuth County, Iowa | `ia-r1`–`ia-r10` |
-| `il-grower` | `illinois-demo-farm` | Iroquois County, Illinois | `il-r1`–`il-r10` |
-| `ne-grower` | `nebraska-demo-farm` | York County, Nebraska | `ne-r1`–`ne-r10` |
+| `ia-grower` (Iowa Grower) | `iowa-demo-farm` (Kossuth County Demo Farm) | Kossuth County, Iowa | `ia-r1`–`ia-r10` |
+| `il-grower` (Illinois Grower) | `illinois-demo-farm` (Iroquois County Demo Farm) | Iroquois County, Illinois | `il-r1`–`il-r10` |
+| `ne-grower` (Nebraska Grower) | `nebraska-demo-farm` (York County Demo Farm) | York County, Nebraska | `ne-r1`–`ne-r10` |
 
 The interactive product is the Streamlit app at
 [`../../app.py`](../../app.py), whose sidebar switches between all growers, farms,
-reference years, and fields found in the runtime. The committed PNGs in
-[`output/`](output/) are the reviewed static rendering of the Iowa case study, kept
-small enough for the repository's `examples/**/output/` fixture exception; they document
-the Iowa farm rather than all three portfolios.
+reference years, and fields found in the runtime. The committed PNGs under
+[`output/`](output/) are the reviewed static gallery for all three portfolios — eight
+figures per grower in `output/<grower>/`, 24 PNGs total — kept small enough for the
+repository's `examples/**/output/` fixture exception. The same builders are rendered for
+every grower; only the context subtitle, data, and top-ranked storyline field change.
 
 ## Prerequisites
 
@@ -58,10 +59,14 @@ done
 # 3. Launch the interactive dashboard (sidebar switches grower/farm/year/field).
 $P -m streamlit run my-farm-advisor/eda/grower-intelligence-dashboard/app.py
 
-# 4. Optional: re-render the reviewed static gallery (Iowa case study).
+# 4. Optional: re-render the reviewed static gallery for all three growers
+#    (default --grower all; writes output/<grower>/ and uses each grower's
+#    top-ranked scouting field for the storyline figure).
 $P my-farm-advisor/eda/grower-intelligence-dashboard/scripts/render_gallery.py \
-    --grower ia-grower --farm iowa-demo-farm \
     --out my-farm-advisor/eda/grower-intelligence-dashboard/examples/final-project/output
+# Narrow to one grower/farm/field if needed:
+#   ... scripts/render_gallery.py --grower il-grower --farm illinois-demo-farm \
+#       --field il-r10 --out .../examples/final-project/output
 ```
 
 ## Expected output
@@ -99,18 +104,38 @@ Verified reference-run snapshots (all 10 fields, 0 warnings):
   mean Scouting Priority 36.49. Top three scouting fields: `ne-r6` (47.97), `ne-r10`
   (44.45), `ne-r2` (40.77).
 
-Gallery figures written to `output/`:
+Gallery figures written to `output/<grower>/` (eight per grower, 24 total):
 
 ```text
-field_map_scouting_priority.png
-scouting_priority.png
-peak_ndvi_by_field.png
-soil_condition_ph_om.png
-soil_health_source_comparison.png
-weather_by_year.png
-field_storyline.png
-crop_rotation_history.png
+output/
+├── ia-grower/
+│   ├── field_map_scouting_priority.png
+│   ├── scouting_priority.png
+│   ├── peak_ndvi_by_field.png
+│   ├── soil_condition_ph_om.png
+│   ├── soil_health_source_comparison.png
+│   ├── weather_by_year.png
+│   ├── field_storyline.png
+│   └── crop_rotation_history.png
+├── il-grower/   (same eight figures)
+└── ne-grower/   (same eight figures)
 ```
+
+The reviewed gallery is linked by grower:
+
+| Figure | Iowa (`ia-grower`) | Illinois (`il-grower`) | Nebraska (`ne-grower`) |
+| --- | --- | --- | --- |
+| Field map | [map](output/ia-grower/field_map_scouting_priority.png) | [map](output/il-grower/field_map_scouting_priority.png) | [map](output/ne-grower/field_map_scouting_priority.png) |
+| Scouting priority | [scouting](output/ia-grower/scouting_priority.png) | [scouting](output/il-grower/scouting_priority.png) | [scouting](output/ne-grower/scouting_priority.png) |
+| Peak NDVI | [NDVI](output/ia-grower/peak_ndvi_by_field.png) | [NDVI](output/il-grower/peak_ndvi_by_field.png) | [NDVI](output/ne-grower/peak_ndvi_by_field.png) |
+| Soil pH vs OM | [soil](output/ia-grower/soil_condition_ph_om.png) | [soil](output/il-grower/soil_condition_ph_om.png) | [soil](output/ne-grower/soil_condition_ph_om.png) |
+| Soil source comparison | [compare](output/ia-grower/soil_health_source_comparison.png) | [compare](output/il-grower/soil_health_source_comparison.png) | [compare](output/ne-grower/soil_health_source_comparison.png) |
+| Weather by year | [weather](output/ia-grower/weather_by_year.png) | [weather](output/il-grower/weather_by_year.png) | [weather](output/ne-grower/weather_by_year.png) |
+| Field storyline | [story](output/ia-grower/field_storyline.png) | [story](output/il-grower/field_storyline.png) | [story](output/ne-grower/field_storyline.png) |
+| Rotation history | [rotation](output/ia-grower/crop_rotation_history.png) | [rotation](output/il-grower/crop_rotation_history.png) | [rotation](output/ne-grower/crop_rotation_history.png) |
+
+The storyline figure uses the top-ranked scouting field for each grower (`ia-r2`,
+`il-r10`, `ne-r6`); the Field detail tab can show any field.
 
 ## Verify a run
 
@@ -150,6 +175,9 @@ done
 
 ## Figure review
 
-The eight committed figures passed the repository's five-point figure gate after visual
-inspection; the verdict and the fixes made during review are recorded in
+All 24 committed figures (eight per grower across Iowa, Illinois, and Nebraska) passed
+the repository's five-point figure gate after visual inspection of the final renders;
+the verdict, per-grower notes, and the fixes made during review (context subtitles,
+short map labels that MapLibre does not hide, collision-aware soil pH/OM labels with
+leader lines, and the pH optimum-band annotation) are recorded in
 [`../../references/figure-specs.md`](../../references/figure-specs.md).

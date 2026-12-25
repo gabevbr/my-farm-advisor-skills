@@ -26,6 +26,11 @@ sys.path.insert(0, str(SKILL_DIR / "src"))
 
 from grower_dashboard import charts  # noqa: E402
 from grower_dashboard.loaders import LoadError, load_grower, resolve_data_root  # noqa: E402
+from grower_dashboard.naming import (  # noqa: E402
+    farm_labels as _farm_labels_for_root,
+    grower_labels as _grower_labels_for_root,
+    prettify_slug as _prettify_slug,
+)
 from grower_dashboard.pipeline import assemble_dashboard  # noqa: E402
 
 st.set_page_config(
@@ -111,6 +116,22 @@ def _farms_for_grower(root_text: str, grower_slug: str) -> list[str]:
     return sorted(path.name for path in farms_dir.iterdir() if path.is_dir())
 
 
+def _grower_labels(root_text: str, growers: list[str]) -> dict[str, str]:
+    try:
+        root = resolve_data_root(root_text)
+    except LoadError:
+        return {slug: _prettify_slug(slug) for slug in growers}
+    return _grower_labels_for_root(root, growers)
+
+
+def _farm_labels(root_text: str, grower_slug: str, farms: list[str]) -> dict[str, str]:
+    try:
+        root = resolve_data_root(root_text)
+    except LoadError:
+        return {slug: _prettify_slug(slug) for slug in farms}
+    return _farm_labels_for_root(root, grower_slug, farms)
+
+
 # --------------------------------------------------------------------------- #
 # Sidebar controls
 # --------------------------------------------------------------------------- #
@@ -129,14 +150,24 @@ with st.sidebar:
             "containing growers/<grower>/farms/<farm>/."
         )
         st.stop()
+    grower_labels = _grower_labels(data_root_text, growers)
     default_grower = os.environ.get("AG_GROWER_SLUG") if os.environ.get("AG_GROWER_SLUG") in growers else None
     grower_slug = st.selectbox(
         "Grower",
         options=growers,
         index=growers.index(default_grower) if default_grower else 0,
+        format_func=lambda slug: f"{grower_labels.get(slug, _prettify_slug(slug))} ({slug})",
     )
     farms = _farms_for_grower(data_root_text, grower_slug)
-    farm_choice = st.selectbox("Farm scope", options=["All farms"] + farms, index=0)
+    farm_labels = _farm_labels(data_root_text, grower_slug, farms)
+    farm_choice = st.selectbox(
+        "Farm scope",
+        options=["All farms"] + farms,
+        index=0,
+        format_func=lambda value: value
+        if value == "All farms"
+        else f"{farm_labels.get(value, _prettify_slug(value))} ({value})",
+    )
     farm_slug = None if farm_choice == "All farms" else farm_choice
     compute_pixels = st.toggle(
         "Sample NDVI pixels inside boundaries",
@@ -164,15 +195,22 @@ except (LoadError, FileNotFoundError, ValueError) as error:
 
 with st.sidebar:
     st.markdown("### Analysis window")
-    year_options = initial.analysis_years or [initial.reference_year]
+    ndvi_counts = initial.coverage.get("fields_with_ndvi_by_analysis_year", {})
+    analysis_years = initial.analysis_years or [initial.reference_year]
+    year_options = [
+        year for year in analysis_years if int(ndvi_counts.get(str(year), 0) or 0) > 0
+    ]
+    if not year_options:
+        year_options = [initial.reference_year]
     default_year = initial.reference_year if initial.reference_year in year_options else year_options[-1]
     reference_year = st.selectbox(
         "Reference year (crop + NDVI snapshot)",
         options=year_options,
         index=year_options.index(default_year),
         help=(
-            "Year used for the field map, crop comparison, and scouting ranking. "
-            "CDL crop labels and Sentinel-2 coverage in this runtime end in 2023."
+            "Only analysis years with Sentinel-2 NDVI coverage in this runtime are listed. "
+            "The year controls the field map, crop comparison, and scouting ranking; CDL crop "
+            "labels and Sentinel-2 coverage end in 2023."
         ),
     )
 
@@ -190,7 +228,24 @@ field_years = dataset.field_years.copy()
 with st.sidebar:
     if not fields.empty:
         field_ids = fields["field_id"].astype(str).tolist()
-        detail_field = st.selectbox("Field detail", options=field_ids, index=0)
+        ranked_fields = fields.dropna(subset=["scouting_priority_score"]).sort_values(
+            "scouting_priority_score", ascending=False
+        )
+        default_detail = (
+            str(ranked_fields.iloc[0]["field_id"]) if not ranked_fields.empty else field_ids[0]
+        )
+        rank_by_field = fields.set_index(fields["field_id"].astype(str))["scouting_rank"].to_dict()
+        detail_field = st.selectbox(
+            "Field detail",
+            options=field_ids,
+            index=field_ids.index(default_detail) if default_detail in field_ids else 0,
+            format_func=lambda field_id: (
+                f"{field_id} — scouting rank #{int(rank_by_field[field_id])}"
+                if field_id in rank_by_field and pd.notna(rank_by_field[field_id])
+                else field_id
+            ),
+            key=f"detail_field::{dataset.grower_slug}::{farm_slug or 'all'}::{dataset.reference_year}",
+        )
     else:
         detail_field = None
     st.divider()
@@ -200,9 +255,25 @@ with st.sidebar:
 # Header, interpretation, and KPI cards
 # --------------------------------------------------------------------------- #
 st.markdown("# Row Crop Intelligence Data Dashboard")
+grower_display = grower_labels.get(dataset.grower_slug, dataset.grower_name or _prettify_slug(dataset.grower_slug))
+farm_scope_bits = []
+for farm in summary.get("farms", []):
+    farm_slug_value = str(farm.get("farm_slug") or "")
+    farm_name_value = str(farm.get("farm_name") or "")
+    if not farm_name_value or farm_name_value in {farm_slug_value, "Default Farm"}:
+        farm_name_value = _prettify_slug(farm_slug_value)
+    farm_scope_bits.append(f"**{farm_name_value}** (`{farm_slug_value}`)")
+location_bits = []
+if "county" in fields.columns and fields["county"].notna().any():
+    location_bits.append(str(fields["county"].dropna().iloc[0]))
+if "state" in fields.columns and fields["state"].notna().any():
+    location_bits.append(str(fields["state"].dropna().iloc[0]))
+location_text = f" · {', '.join(location_bits)}" if location_bits else ""
 st.markdown(
-    f"**{dataset.grower_name} (`{dataset.grower_slug}`)** · {len(fields)} fields · "
-    f"{_fmt(fields['area_acres'].sum(), 0)} acres · reference year **{dataset.reference_year}**"
+    f"**{grower_display}** (`{dataset.grower_slug}`) · "
+    + (", ".join(farm_scope_bits) + " · " if farm_scope_bits else "")
+    + f"{len(fields)} fields · {_fmt(fields['area_acres'].sum(), 0)} acres"
+    + f"{location_text} · reference year **{dataset.reference_year}**"
 )
 
 source_bits = [
@@ -331,8 +402,9 @@ with tabs[0]:
             config={"displaylogo": False, "scrollZoom": True},
         )
         st.caption(
-            "Field boundaries are drawn in EPSG:4326 over an OpenStreetMap basemap; the white boxed "
-            "arrow is true north. Hover a field for its metrics."
+            f"{len(fields)} USDA CSB field boundaries (EPSG:4326) over an OpenStreetMap basemap, "
+            f"coloured by {metric_labels[map_metric]} for {dataset.reference_year}. Hover a field for "
+            "crop, acreage, soil, and NDVI context; the white boxed arrow is true north."
         )
     with side_col:
         st.markdown("#### Scouting priority")
@@ -379,18 +451,26 @@ with tabs[0]:
     chart_col1, chart_col2 = st.columns(2)
     with chart_col1:
         st.plotly_chart(charts.fig_scouting_priority(fields), width="stretch", config={"displaylogo": False})
+        st.caption(
+            f"{dataset.reference_year} Scouting Priority Score by field, sorted from highest "
+            "(scout sooner) to lowest; bar colour is the reference-year crop. Triage aid, not a prescription."
+        )
     with chart_col2:
         st.plotly_chart(
             charts.fig_ndvi_by_field(fields, dataset.reference_year),
             width="stretch",
             config={"displaylogo": False},
         )
+        st.caption(
+            f"Peak valid April–October Sentinel-2 scene mean for {dataset.reference_year}; dashed "
+            "line is the grower mean. A high peak can still hide wide within-field spread."
+        )
 
     st.markdown("#### Relationship between field indicators")
     st.plotly_chart(charts.fig_correlation_heatmap(fields), width="stretch", config={"displaylogo": False})
     st.caption(
-        "Correlations are descriptive over the fields with complete data; with one grower's "
-        "field portfolio they are exploratory and not causal."
+        f"Correlations are descriptive across the {len(fields)} fields in this grower's "
+        f"{dataset.reference_year} table (fields with complete data); they are exploratory and not causal."
     )
 
 # ---------------------------------- Soil ----------------------------------- #
@@ -416,8 +496,16 @@ with tabs[1]:
     soil_col1, soil_col2 = st.columns(2)
     with soil_col1:
         st.plotly_chart(charts.fig_soil_scatter(fields), width="stretch", config={"displaylogo": False})
+        st.caption(
+            "SSURGO topsoil (0–30 cm) pH vs organic matter; bubble size = acres, colour = Soil "
+            "Health Score. Green band marks the 6.0–7.0 pH optimum."
+        )
     with soil_col2:
         st.plotly_chart(charts.fig_soil_components(fields), width="stretch", config={"displaylogo": False})
+        st.caption(
+            "Weighted points toward the 0–100 Soil Health Score: organic matter 30%, pH 25%, "
+            "drainage 20%, AWC 15%, CEC 10%."
+        )
 
     st.markdown("#### SSURGO vs SoilGrids cross-check")
     comp_col1, comp_col2 = st.columns(2)
@@ -426,6 +514,10 @@ with tabs[1]:
             charts.fig_soil_source_comparison(soil_comparison),
             width="stretch",
             config={"displaylogo": False},
+        )
+        st.caption(
+            "Each line connects one field's SSURGO primary score to its SoilGrids 250 m score; "
+            "longer lines mean larger source disagreement, not a better or worse field."
         )
     with comp_col2:
         property_labels = {
@@ -527,6 +619,10 @@ with tabs[2]:
         charts.fig_weather_trend(summary, dataset.reference_year),
         width="stretch",
         config={"displaylogo": False},
+    )
+    st.caption(
+        f"Orange highlight marks the selected reference year ({dataset.reference_year}). Values are "
+        "grower means from the shared NASA POWER grid series; 2024–2025 are weather context only."
     )
     weather_rows = summary.get("weather_by_year", [])
     if weather_rows:

@@ -27,7 +27,11 @@ File-level navigation for the `grower-intelligence-dashboard` subskill. Start wi
   field/year/scene/weather/crop/soil comparison tables, applies SSURGO-primary /
   SoilGrids-fallback labeling, writes runtime outputs, summary, and manifest.
 - [`src/grower_dashboard/charts.py`](src/grower_dashboard/charts.py) — pure data →
-  Plotly figures used by both the app and static gallery renderer.
+  Plotly figures used by both the app and static gallery renderer (optional context
+  subtitles, short map labels, collision-aware soil pH/OM label placement).
+- [`src/grower_dashboard/naming.py`](src/grower_dashboard/naming.py) — friendly
+  grower/farm labels from runtime metadata (`display_name`) with slug prettifier
+  fallback, shared by the app and report.
 - [`src/grower_dashboard/manifest.py`](src/grower_dashboard/manifest.py) — hashed
   inputs/outputs, environment versions, warnings.
 
@@ -39,7 +43,14 @@ File-level navigation for the `grower-intelligence-dashboard` subskill. Start wi
   (`--zip-url`, used for Iowa `IA109`) or the official state SQLite SSURGO GeoPackage
   (`--sqlite-gpkg`, used for Illinois `IL075` and Nebraska `NE185`).
 - [`scripts/render_gallery.py`](scripts/render_gallery.py) — renders reviewed static
-  gallery PNGs with Kaleido/Chrome.
+  gallery PNGs with Kaleido/Chrome for one grower or all three (`--grower all` default,
+  writing `<out>/<grower>/*.png`).
+- [`scripts/export_runtime_snapshot.py`](scripts/export_runtime_snapshot.py) — builds the
+  minimal runtime snapshot (metadata, derived tables, NDVI rasters, shared SoilGrids
+  stats) used by the hosted deployment.
+- [`deploy/`](deploy/README.md) — Dockerfile, entrypoint, Compose/Traefik bundle, runtime
+  snapshot download, and Dokploy runbook for
+  <https://my-farm-advisor.world-building-advisor.com/>.
 
 ## Tests
 
@@ -52,6 +63,8 @@ Run directly with the runtime interpreter (offline; no network and synthetic fix
   writer round trip.
 - [`src/grower_dashboard/tests/test_charts.py`](src/grower_dashboard/tests/test_charts.py)
   — figure builders return data, labels, map contract, placeholders on empty input.
+- [`src/grower_dashboard/tests/test_naming.py`](src/grower_dashboard/tests/test_naming.py)
+  — friendly grower/farm name resolution and slug prettifier fallback.
 
 ```bash
 P="$HOME/my-farm-advisor-runtime/data-pipeline/.venv/bin/python"

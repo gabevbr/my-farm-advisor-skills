@@ -29,7 +29,8 @@ reference year.
 - **Documentation:** [`DASHBOARD_INFO.md`](DASHBOARD_INFO.md) is the supplementary
   dashboard writeup; [`PROVENANCE.md`](PROVENANCE.md) records sources and method lineage.
 - **Gallery:** [`examples/final-project/`](examples/final-project/README.md) — reviewed
-  static renderings of the main figures.
+  static renderings of the main figures for all three growers
+  (`examples/final-project/output/<grower>/`, 24 PNGs).
 
 ## What the dashboard shows
 
@@ -104,15 +105,30 @@ Open the printed local URL (default `http://localhost:8501`). The sidebar select
 runtime root, grower, farm scope, reference year, and field detail; all fields for the
 chosen grower are loaded and scored with the same formulas as the CLI.
 
+### Hosted dashboard
+
+The same app is hosted at <https://my-farm-advisor.world-building-advisor.com/>
+(Dokploy compose service `my-farm-advisor-dashboard`, deployed from the `final-project`
+branch). The container image contains code and dependencies only; on first start it
+downloads a minimal runtime snapshot (metadata, derived tables, 255 Sentinel-2 NDVI
+rasters, shared SoilGrids stats) from workspace FileX/S3 into `/data`. The snapshot is
+built by [`scripts/export_runtime_snapshot.py`](scripts/export_runtime_snapshot.py) and
+never committed. See [`deploy/README.md`](deploy/README.md) for the container bundle,
+snapshot export/upload commands, and Dokploy configuration.
+
 ### 3. Optional: render the static gallery
 
 Needs `kaleido` and Chrome (`$P -m pip install kaleido && $P -m plotly_get_chrome`).
 
 ```bash
+# Default renders every grower into output/<grower>/ (8 figures each, 24 total).
 $P my-farm-advisor/eda/grower-intelligence-dashboard/scripts/render_gallery.py \
-    --grower ia-grower --farm iowa-demo-farm \
     --out my-farm-advisor/eda/grower-intelligence-dashboard/examples/final-project/output
+# Optional subset: --grower il-grower --farm illinois-demo-farm --field il-r10
 ```
+
+The reviewed gallery lives under `examples/final-project/output/<grower>/`; the final
+project report (`reports/final-project-intelligence-dashboard/`) embeds all 24 figures.
 
 ## Runtime locations
 
