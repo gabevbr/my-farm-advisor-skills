@@ -345,6 +345,115 @@ This skill is the main farm-specific intelligence layer. The rest of the reposit
 - DEM terrain workflows: [`terrain/dem-terrain/SKILL.md`](terrain/dem-terrain/SKILL.md)
 - Sentinel-2 workflows: [`imagery/sentinel2-imagery/GUIDE.md`](imagery/sentinel2-imagery/GUIDE.md)
 - Weather workflows: [`weather/nasa-power-weather/GUIDE.md`](weather/nasa-power-weather/GUIDE.md)
+- Grower intelligence dashboard: [`eda/grower-intelligence-dashboard/SKILL.md`](eda/grower-intelligence-dashboard/SKILL.md)
+
+## Crop & Field Data Dashboard
+
+The final-project deliverable is the grower-level dashboard subskill at
+[`eda/grower-intelligence-dashboard/`](eda/grower-intelligence-dashboard/SKILL.md). It
+integrates field boundaries, SSURGO (primary) and SoilGrids 250 m (second source and
+fallback) soil evidence, Sentinel-2 NDVI, NASA POWER weather, and CDL crop history for
+every field under one grower, scores each field with deterministic formulas (Soil Health
+Score, Field Variability Rating, Crop Stress Indicator, Scouting Priority Score), writes
+runtime tables plus a manifest, and serves an interactive Streamlit + Plotly dashboard.
+The demo runtime carries three grower/farm portfolios of 10 fields each (30 fields):
+`ia-grower` / `iowa-demo-farm` (Kossuth County, IA), `il-grower` /
+`illinois-demo-farm` (Iroquois County, IL), and `ne-grower` / `nebraska-demo-farm`
+(York County, NE). The app sidebar switches grower, farm scope, reference year, and
+field.
+
+### Dependencies
+
+Install into the runtime virtualenv (`${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv`),
+not the system interpreter:
+
+```bash
+"${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python" -m pip install \
+    -r my-farm-advisor/eda/grower-intelligence-dashboard/requirements.txt
+```
+
+Required packages: `streamlit>=1.40`, `plotly>=5.20`, `pandas>=2.0`, `numpy>=1.26`,
+`geopandas>=0.14`, `rasterio>=1.3`, `pyarrow>=15`. Optional: `kaleido` + Chrome
+(`plotly_get_chrome`) for static gallery rendering, `access-parser` for the SSURGO
+county-package ZIP ingest route, and `py7zr` only to unpack the official NRCS state
+SQLite SSURGO GeoPackage archives. The current runtime already has these installed.
+
+### Run the dashboard
+
+```bash
+export DATA_PIPELINE_DATA_ROOT="$HOME/my-farm-advisor-runtime"
+P="$HOME/my-farm-advisor-runtime/data-pipeline/.venv/bin/python"
+
+# Build scored tables, boundaries, summary, and manifest for one grower, or all three.
+$P my-farm-advisor/eda/grower-intelligence-dashboard/run_grower_dashboard.py \
+    --grower ia-grower --farm iowa-demo-farm --reference-year 2023
+for grower in il-grower ne-grower; do
+  $P my-farm-advisor/eda/grower-intelligence-dashboard/run_grower_dashboard.py \
+      --grower "$grower" --reference-year 2023
+done
+
+# Launch the interactive Streamlit app (default http://localhost:8501).
+$P -m streamlit run my-farm-advisor/eda/grower-intelligence-dashboard/app.py
+```
+
+The same dashboard is hosted at <https://my-farm-advisor.world-building-advisor.com/>
+(Dokploy compose service `my-farm-advisor-dashboard`). The container image carries code
+and dependencies only; on first start it downloads a minimal runtime snapshot (metadata,
+derived tables, 255 Sentinel-2 NDVI rasters, shared SoilGrids stats) from workspace
+FileX/S3 into `/data`. Snapshot export/upload and Dokploy configuration are documented in
+[`eda/grower-intelligence-dashboard/deploy/README.md`](eda/grower-intelligence-dashboard/deploy/README.md).
+
+Omit `--farm` to include every farm under the grower (grower-level default). The app
+sidebar switches between the three demo growers (`ia-grower`, `il-grower`, `ne-grower`),
+farm scope, reference year, and field; `--dry-run`, `--no-pixels`, and `--out DIR` are
+also available on the CLI. The app recomputes the same dataset in memory if the CLI has
+not been run first.
+
+### Runtime data locations
+
+Inputs are read from the built runtime under `${DATA_PIPELINE_DATA_ROOT}/data-pipeline/`:
+
+- `growers/<grower>/farms/<farm>/boundary/field_boundaries.geojson`
+- `growers/<grower>/farms/<farm>/derived/tables/` — `*_weather_*.csv`, `*_<year>_cdl.csv`,
+  `*_full_ssurgo.csv`
+- `growers/<grower>/farms/<farm>/manifests/field-inventory.csv`,
+  `ssurgo_provenance.json`, `soilgrids_provenance.json`
+- `shared/soilgrids/tables/soilgrids_field_stats.parquet`
+- `growers/<grower>/farms/<farm>/fields/<field>/satellite/sentinel/manifest.json` plus
+  the NDVI rasters it references
+
+Generated dashboard outputs are written to:
+
+```text
+${DATA_PIPELINE_DATA_ROOT}/data-pipeline/growers/<grower>/derived/dashboards/<grower>_intelligence/
+├── field_intelligence.csv
+├── field_year_metrics.csv
+├── ndvi_scenes.csv
+├── weather_daily.csv
+├── crop_history.csv
+├── soil_source_comparison.csv
+├── field_boundaries.geojson
+├── grower_summary.json
+└── manifest.json
+```
+
+Nothing generated or downloaded is committed with the skill; only reviewed static
+gallery PNGs live under
+`my-farm-advisor/eda/grower-intelligence-dashboard/examples/final-project/output/<grower>/`
+(eight figures each for `ia-grower`, `il-grower`, and `ne-grower`, 24 PNGs total).
+
+### Documentation
+
+- [`DASHBOARD_INFO.md`](eda/grower-intelligence-dashboard/DASHBOARD_INFO.md) —
+  supplementary dashboard writeup: project overview, dataset description, dashboard
+  explanation, analytical interpretation, AI usage.
+- [`README.md`](eda/grower-intelligence-dashboard/README.md) and
+  [`SKILL.md`](eda/grower-intelligence-dashboard/SKILL.md) — skill usage and routing.
+- [`PROVENANCE.md`](eda/grower-intelligence-dashboard/PROVENANCE.md) — source and method
+  lineage (including the official Kossuth County SSURGO package route used when the USDA
+  Soil Data Access host timed out).
+- [`examples/final-project/README.md`](eda/grower-intelligence-dashboard/examples/final-project/README.md)
+  — reproduce and verify the reviewed gallery.
 
 ## Data and Runtime Notes
 
