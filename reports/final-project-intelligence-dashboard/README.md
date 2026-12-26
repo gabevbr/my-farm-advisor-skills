@@ -8,7 +8,7 @@ to a reader who does not have the runtime open. The interactive dashboard is als
 at <https://my-farm-advisor.world-building-advisor.com/> (deployment bundle:
 [`../../my-farm-advisor/eda/grower-intelligence-dashboard/deploy/README.md`](../../my-farm-advisor/eda/grower-intelligence-dashboard/deploy/README.md)).
 
-- `final-project-intelligence-dashboard.pdf` — the report (35 pages, 942 KB, no
+- `final-project-intelligence-dashboard.pdf` — the report (35 pages, 959 KB, no
   external assets).
 - `build_report.py` — rebuilds the PDF from the three dashboard run directories and the
   reviewed gallery PNGs under

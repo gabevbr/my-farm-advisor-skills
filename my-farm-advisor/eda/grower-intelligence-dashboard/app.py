@@ -416,6 +416,7 @@ with tabs[0]:
             charts.fig_map(geojson, fields, map_metric),
             width="stretch",
             config={"displaylogo": False, "scrollZoom": True},
+            theme=None,
         )
         st.caption(
             f"{len(fields)} USDA CSB field boundaries (EPSG:4326) over an OpenStreetMap basemap, "
@@ -466,7 +467,7 @@ with tabs[0]:
 
     chart_col1, chart_col2 = st.columns(2)
     with chart_col1:
-        st.plotly_chart(charts.fig_scouting_priority(fields), width="stretch", config={"displaylogo": False})
+        st.plotly_chart(charts.fig_scouting_priority(fields), width="stretch", config={"displaylogo": False}, theme=None)
         st.caption(
             f"{dataset.reference_year} Scouting Priority Score by field, sorted from highest "
             "(scout sooner) to lowest; bar colour is the reference-year crop. Triage aid, not a prescription."
@@ -475,7 +476,7 @@ with tabs[0]:
         st.plotly_chart(
             charts.fig_ndvi_by_field(fields, dataset.reference_year),
             width="stretch",
-            config={"displaylogo": False},
+            config={"displaylogo": False}, theme=None,
         )
         st.caption(
             f"Peak valid April–October Sentinel-2 scene mean for {dataset.reference_year}; dashed "
@@ -483,7 +484,7 @@ with tabs[0]:
         )
 
     st.markdown("#### Relationship between field indicators")
-    st.plotly_chart(charts.fig_correlation_heatmap(fields), width="stretch", config={"displaylogo": False})
+    st.plotly_chart(charts.fig_correlation_heatmap(fields), width="stretch", config={"displaylogo": False}, theme=None)
     st.caption(
         f"Correlations are descriptive across the {len(fields)} fields in this grower's "
         f"{dataset.reference_year} table (fields with complete data); they are exploratory and not causal."
@@ -511,13 +512,13 @@ with tabs[1]:
     )
     soil_col1, soil_col2 = st.columns(2)
     with soil_col1:
-        st.plotly_chart(charts.fig_soil_scatter(fields), width="stretch", config={"displaylogo": False})
+        st.plotly_chart(charts.fig_soil_scatter(fields), width="stretch", config={"displaylogo": False}, theme=None)
         st.caption(
             "SSURGO topsoil (0–30 cm) pH vs organic matter; bubble size = acres, colour = Soil "
             "Health Score. Green band marks the 6.0–7.0 pH optimum."
         )
     with soil_col2:
-        st.plotly_chart(charts.fig_soil_components(fields), width="stretch", config={"displaylogo": False})
+        st.plotly_chart(charts.fig_soil_components(fields), width="stretch", config={"displaylogo": False}, theme=None)
         st.caption(
             "Weighted points toward the 0–100 Soil Health Score: organic matter 30%, pH 25%, "
             "drainage 20%, AWC 15%, CEC 10%."
@@ -529,7 +530,7 @@ with tabs[1]:
         st.plotly_chart(
             charts.fig_soil_source_comparison(soil_comparison),
             width="stretch",
-            config={"displaylogo": False},
+            config={"displaylogo": False}, theme=None,
         )
         st.caption(
             "Each line connects one field's SSURGO primary score to its SoilGrids 250 m score; "
@@ -555,7 +556,7 @@ with tabs[1]:
                 soil_comparison, soil_metric, property_labels[soil_metric]
             ),
             width="stretch",
-            config={"displaylogo": False},
+            config={"displaylogo": False}, theme=None,
         )
         gap = soil_comparison["health_gap_soilgrids_minus_ssurgo"].dropna()
         if not gap.empty:
@@ -634,7 +635,7 @@ with tabs[2]:
     st.plotly_chart(
         charts.fig_weather_trend(summary, dataset.reference_year),
         width="stretch",
-        config={"displaylogo": False},
+        config={"displaylogo": False}, theme=None,
     )
     st.caption(
         f"Orange highlight marks the selected reference year ({dataset.reference_year}). Values are "
@@ -674,7 +675,7 @@ with tabs[2]:
         st.plotly_chart(
             charts.fig_weather_detail(dataset.weather_daily, weather_field, int(weather_year)),
             width="stretch",
-            config={"displaylogo": False},
+            config={"displaylogo": False}, theme=None,
         )
 
 # ------------------------------ Crops tab ---------------------------------- #
@@ -688,10 +689,10 @@ with tabs[3]:
                 field_order=fields["field_id"].astype(str).tolist() if not fields.empty else None,
             ),
             width="stretch",
-            config={"displaylogo": False},
+            config={"displaylogo": False}, theme=None,
         )
     with crop_col2:
-        st.plotly_chart(charts.fig_crop_acres(fields), width="stretch", config={"displaylogo": False})
+        st.plotly_chart(charts.fig_crop_acres(fields), width="stretch", config={"displaylogo": False}, theme=None)
     st.caption(
         "CDL labels are cropland class fractions per field-year; the heatmap shows the single dominant "
         "class per field-year. CDL history in this runtime covers 2019–2023, capped at the project "
@@ -757,7 +758,7 @@ with tabs[4]:
                 crop=crop_value if int(storyline_year) == dataset.reference_year else "",
             ),
             width="stretch",
-            config={"displaylogo": False},
+            config={"displaylogo": False}, theme=None,
         )
         st.caption(
             "Sentinel-2 scenes are plotted as observations with a dashed connector across gaps wider "

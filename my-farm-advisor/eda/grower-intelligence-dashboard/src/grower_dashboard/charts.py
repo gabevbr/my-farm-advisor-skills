@@ -19,6 +19,10 @@ from plotly.subplots import make_subplots
 
 from .metrics import SOIL_LABELS
 
+# Every text element drawn on a chart uses black so it stays legible on the
+# white chart canvas in both light and dark Streamlit themes.
+CHART_TEXT = "#000000"
+
 # Okabe-Ito colorblind-safe palette.
 PALETTE = {
     "blue": "#0072B2",
@@ -79,17 +83,56 @@ def _natural_key(value: object) -> tuple:
     return tuple((0, int(part)) if part.isdigit() else (1, part.casefold()) for part in parts)
 
 
+def _force_black_chart_text(fig: go.Figure) -> go.Figure:
+    """Force every chart text element to explicit black.
+
+    Streamlit's default Plotly theme follows the app's light/dark mode and can
+    inject light text, so the dashboard passes ``theme=None`` and the builders
+    also set font colours directly.
+    """
+    fig.update_layout(
+        font=dict(color=CHART_TEXT),
+        title=dict(font=dict(color=CHART_TEXT)),
+        legend=dict(
+            font=dict(color=CHART_TEXT),
+            title=dict(font=dict(color=CHART_TEXT)),
+        ),
+        hoverlabel=dict(font=dict(color=CHART_TEXT)),
+    )
+    fig.update_xaxes(tickfont=dict(color=CHART_TEXT), title_font=dict(color=CHART_TEXT))
+    fig.update_yaxes(tickfont=dict(color=CHART_TEXT), title_font=dict(color=CHART_TEXT))
+    fig.update_annotations(font=dict(color=CHART_TEXT))
+    if bool(fig.layout.coloraxis):
+        fig.update_coloraxes(
+            colorbar=dict(
+                tickfont=dict(color=CHART_TEXT),
+                title=dict(font=dict(color=CHART_TEXT)),
+            )
+        )
+    for index, trace in enumerate(fig.data):
+        if getattr(trace, "textfont", None) is not None:
+            fig.data[index].update(textfont=dict(color=CHART_TEXT))
+        if getattr(trace, "colorbar", None) is not None:
+            fig.data[index].update(
+                colorbar=dict(
+                    tickfont=dict(color=CHART_TEXT),
+                    title=dict(font=dict(color=CHART_TEXT)),
+                )
+            )
+    return fig
+
+
 def _title_dict(title: str, context: str = "") -> dict[str, Any]:
     payload: dict[str, Any] = {
         "text": title,
         "x": 0.01,
         "xanchor": "left",
-        "font": dict(size=17, color=PALETTE["ink"]),
+        "font": dict(size=17, color=CHART_TEXT),
     }
     if context:
         payload["subtitle"] = {
             "text": context,
-            "font": dict(size=12, color="#64748B"),
+            "font": dict(size=12, color=CHART_TEXT),
         }
     return payload
 
@@ -103,12 +146,12 @@ def _style(
         margin=dict(l=24, r=24, t=82 if context else 62, b=36),
         paper_bgcolor="white",
         plot_bgcolor="white",
-        font=dict(color=PALETTE["ink"], size=12),
-        hoverlabel=dict(bgcolor="white", font_size=12),
+        font=dict(color=CHART_TEXT, size=12),
+        hoverlabel=dict(bgcolor="white", font=dict(color=CHART_TEXT), font_size=12),
     )
     fig.update_xaxes(showgrid=False, linecolor="#D1D5DB", zeroline=False)
     fig.update_yaxes(showgrid=True, gridcolor=PALETTE["grid"], linecolor="#D1D5DB", zeroline=False)
-    return fig
+    return _force_black_chart_text(fig)
 
 
 def placeholder_figure(message: str, *, height: int = 320) -> go.Figure:
@@ -120,13 +163,18 @@ def placeholder_figure(message: str, *, height: int = 320) -> go.Figure:
         yref="paper",
         text=message,
         showarrow=False,
-        font=dict(size=14, color=PALETTE["ink"]),
+        font=dict(size=14, color=CHART_TEXT),
         align="center",
     )
     fig.update_xaxes(visible=False)
     fig.update_yaxes(visible=False)
-    fig.update_layout(height=height, margin=dict(l=12, r=12, t=12, b=12), paper_bgcolor="white")
-    return fig
+    fig.update_layout(
+        height=height,
+        margin=dict(l=12, r=12, t=12, b=12),
+        paper_bgcolor="white",
+        font=dict(color=CHART_TEXT),
+    )
+    return _force_black_chart_text(fig)
 
 
 def _crop_color(crop: str) -> str:
@@ -285,7 +333,7 @@ def fig_soil_scatter(fields: pd.DataFrame, *, context: str = "") -> go.Figure:
         text=None,
         marker_line_width=1,
         marker_line_color="white",
-        hoverlabel=dict(bgcolor="white"),
+        hoverlabel=dict(bgcolor="white", font=dict(color=CHART_TEXT)),
     )
     y_max = float(data["soil_om_pct"].max()) if data["soil_om_pct"].notna().any() else 5.0
     y_min = float(data["soil_om_pct"].min()) if data["soil_om_pct"].notna().any() else 0.0
@@ -338,7 +386,7 @@ def fig_soil_scatter(fields: pd.DataFrame, *, context: str = "") -> go.Figure:
             yshift=int(round(dy)),
             xanchor="center",
             yanchor="middle",
-            font=dict(size=11, color=PALETTE["ink"]),
+            font=dict(size=11, color=CHART_TEXT),
             bgcolor="rgba(255,255,255,0.88)",
             borderpad=1,
         )
@@ -349,11 +397,16 @@ def fig_soil_scatter(fields: pd.DataFrame, *, context: str = "") -> go.Figure:
             y=band_y,
             text="pH 6–7 optimum band",
             showarrow=False,
-            font=dict(size=11, color="#065F46"),
+            font=dict(size=11, color=CHART_TEXT),
         )
     fig.update_xaxes(title="Topsoil pH (0–30 cm)", range=list(x_range))
     fig.update_yaxes(title="Organic matter (%)", range=list(y_range))
-    fig.update_layout(coloraxis_colorbar=dict(title="Soil Health<br>Score"))
+    fig.update_layout(
+        coloraxis_colorbar=dict(
+            title=dict(text="Soil Health<br>Score", font=dict(color=CHART_TEXT)),
+            tickfont=dict(color=CHART_TEXT),
+        )
+    )
     return _style(
         fig,
         title="Soil condition: pH vs organic matter (bubble = field acreage)",
@@ -437,8 +490,8 @@ def fig_ndvi_by_field(fields: pd.DataFrame, year: int, *, context: str = "") -> 
         text=data["ndvi_peak"].map(lambda value: f"{value:.2f}"),
     )
     fig.update_traces(
-        textposition="inside",
-        textfont=dict(color="white"),
+        textposition="outside",
+        textfont=dict(color=CHART_TEXT),
         cliponaxis=False,
     )
     mean_peak = float(data["ndvi_peak"].mean())
@@ -460,9 +513,9 @@ def fig_ndvi_by_field(fields: pd.DataFrame, year: int, *, context: str = "") -> 
             xanchor="right",
             text=f"{missing} field(s) have no valid NDVI scene for {year}",
             showarrow=False,
-            font=dict(size=11, color="#92400E"),
+            font=dict(size=11, color=CHART_TEXT),
         )
-    fig.update_xaxes(title="Peak valid scene NDVI", range=[0, 1.05])
+    fig.update_xaxes(title="Peak valid scene NDVI", range=[0, 1.16])
     fig.update_yaxes(title="")
     fig.update_layout(legend_title_text="CDL crop")
     return _style(
@@ -535,8 +588,11 @@ def fig_correlation_heatmap(fields: pd.DataFrame, *, context: str = "") -> go.Fi
             colorscale="RdBu_r",
             text=np.round(corr.values, 2),
             texttemplate="%{text}",
-            textfont=dict(size=10),
-            colorbar=dict(title="Pearson r"),
+            textfont=dict(size=10, color=CHART_TEXT),
+            colorbar=dict(
+                title=dict(text="Pearson r", font=dict(color=CHART_TEXT)),
+                tickfont=dict(color=CHART_TEXT),
+            ),
             hoverongaps=False,
         )
     )
@@ -548,7 +604,7 @@ def fig_correlation_heatmap(fields: pd.DataFrame, *, context: str = "") -> go.Fi
         height=560,
         margin=dict(l=24, r=24, t=102 if context else 82, b=90),
         paper_bgcolor="white",
-        font=dict(color=PALETTE["ink"], size=11),
+        font=dict(color=CHART_TEXT, size=11),
     )
     fig.update_xaxes(tickangle=-35)
     fig.add_annotation(
@@ -561,10 +617,10 @@ def fig_correlation_heatmap(fields: pd.DataFrame, *, context: str = "") -> go.Fi
             "fields and excluded from this correlation."
         ),
         showarrow=False,
-        font=dict(size=10, color="#4B5563"),
+        font=dict(size=10, color=CHART_TEXT),
         xanchor="left",
     )
-    return fig
+    return _force_black_chart_text(fig)
 
 
 def fig_rotation_heatmap(
@@ -614,7 +670,7 @@ def fig_rotation_heatmap(
             y=pivot.index.astype(str).tolist(),
             text=pivot.map(lambda value: str(value) if pd.notna(value) else "—").to_numpy(),
             texttemplate="%{text}",
-            textfont=dict(size=10),
+            textfont=dict(size=10, color=CHART_TEXT),
             colorscale=colorscale,
             zmin=-0.5,
             zmax=max(len(crops) - 0.5, 0.5),
@@ -622,7 +678,8 @@ def fig_rotation_heatmap(
             colorbar=dict(
                 tickvals=list(range(len(crops))),
                 ticktext=crops,
-                title="Dominant CDL crop",
+                tickfont=dict(color=CHART_TEXT),
+                title=dict(text="Dominant CDL crop", font=dict(color=CHART_TEXT)),
                 len=0.75,
             ),
             xgap=2,
@@ -637,9 +694,9 @@ def fig_rotation_heatmap(
         height=max(440 if context else 420, 32 * len(pivot) + (170 if context else 150)),
         margin=dict(l=24, r=24, t=90 if context else 70, b=40),
         paper_bgcolor="white",
-        font=dict(color=PALETTE["ink"], size=12),
+        font=dict(color=CHART_TEXT, size=12),
     )
-    return fig
+    return _force_black_chart_text(fig)
 
 
 def fig_crop_acres(fields: pd.DataFrame, *, context: str = "") -> go.Figure:
@@ -743,11 +800,11 @@ def fig_weather_trend(
         showlegend=False,
         paper_bgcolor="white",
         plot_bgcolor="white",
-        font=dict(color=PALETTE["ink"], size=12),
+        font=dict(color=CHART_TEXT, size=12),
     )
     fig.update_xaxes(showgrid=False)
     fig.update_yaxes(gridcolor=PALETTE["grid"], zeroline=False)
-    return fig
+    return _force_black_chart_text(fig)
 
 
 def fig_weather_detail(
@@ -799,11 +856,11 @@ def fig_weather_detail(
         legend=dict(orientation="h", y=1.08, x=0),
         paper_bgcolor="white",
         plot_bgcolor="white",
-        font=dict(color=PALETTE["ink"], size=12),
+        font=dict(color=CHART_TEXT, size=12),
     )
     fig.update_xaxes(showgrid=False)
     fig.update_yaxes(gridcolor=PALETTE["grid"], zeroline=False)
-    return fig
+    return _force_black_chart_text(fig)
 
 
 def _break_large_gaps(dates: pd.Series, values: pd.Series, max_gap_days: int = 35) -> tuple[list, list]:
@@ -888,9 +945,9 @@ def fig_field_storyline(
                 col=1,
             )
         else:
-            fig.add_annotation(x=0.5, y=0.88, xref="paper", yref="paper", text=f"No valid NDVI scene for {field_id} in {year}", showarrow=False, font=dict(size=12, color="#92400E"))
+            fig.add_annotation(x=0.5, y=0.88, xref="paper", yref="paper", text=f"No valid NDVI scene for {field_id} in {year}", showarrow=False, font=dict(size=12, color=CHART_TEXT))
     else:
-        fig.add_annotation(x=0.5, y=0.88, xref="paper", yref="paper", text=f"No NDVI scenes for {field_id} in {year}", showarrow=False, font=dict(size=12, color="#92400E"))
+        fig.add_annotation(x=0.5, y=0.88, xref="paper", yref="paper", text=f"No NDVI scenes for {field_id} in {year}", showarrow=False, font=dict(size=12, color=CHART_TEXT))
     if not weather_frame.empty:
         weather_frame["date"] = pd.to_datetime(weather_frame["date"])
         weather_frame = weather_frame.sort_values("date")
@@ -913,11 +970,11 @@ def fig_field_storyline(
         margin=dict(l=24, r=24, t=108 if context else 86, b=40),
         paper_bgcolor="white",
         plot_bgcolor="white",
-        font=dict(color=PALETTE["ink"], size=12),
+        font=dict(color=CHART_TEXT, size=12),
         hovermode="closest",
     )
     fig.update_yaxes(gridcolor=PALETTE["grid"], zeroline=False)
-    return fig
+    return _force_black_chart_text(fig)
 
 
 def fig_soil_source_comparison(
@@ -1185,7 +1242,8 @@ def fig_map(
         )
         fig.update_layout(
             coloraxis_colorbar=dict(
-                title=config["label"],
+                title=dict(text=config["label"], font=dict(color=CHART_TEXT)),
+                tickfont=dict(color=CHART_TEXT),
                 thickness=14,
                 len=0.65,
             )
@@ -1209,7 +1267,7 @@ def fig_map(
                 marker=dict(size=6, color=PALETTE["ink"]),
                 text=suffixes.tolist(),
                 textposition="top center",
-                textfont=dict(size=12, color=PALETTE["ink"]),
+                textfont=dict(size=12, color=CHART_TEXT),
                 hoverinfo="skip",
                 showlegend=False,
             )
@@ -1220,9 +1278,15 @@ def fig_map(
         margin=dict(l=12, r=12, t=76 if context else 58, b=68),
         map=dict(style="open-street-map", center=center, zoom=zoom),
         paper_bgcolor="white",
-        font=dict(color=PALETTE["ink"], size=12),
+        font=dict(color=CHART_TEXT, size=12),
         showlegend=config["kind"] == "categorical",
-        legend=dict(x=0.01, y=0.99, bgcolor="rgba(255,255,255,0.85)"),
+        legend=dict(
+            x=0.01,
+            y=0.99,
+            bgcolor="rgba(255,255,255,0.85)",
+            font=dict(color=CHART_TEXT),
+            title=dict(font=dict(color=CHART_TEXT)),
+        ),
     )
     fig.add_annotation(
         x=0.012,
@@ -1233,7 +1297,7 @@ def fig_map(
         yanchor="bottom",
         text="N ↑",
         showarrow=False,
-        font=dict(size=13, color=PALETTE["ink"]),
+        font=dict(size=13, color=CHART_TEXT),
         bgcolor="rgba(255,255,255,0.88)",
         bordercolor="#374151",
         borderwidth=1,
@@ -1248,10 +1312,10 @@ def fig_map(
         yanchor="top",
         text="Basemap: OpenStreetMap · Boundaries: USDA CSB · EPSG:4326",
         showarrow=False,
-        font=dict(size=10, color="#374151"),
+        font=dict(size=10, color=CHART_TEXT),
         bgcolor="rgba(255,255,255,0.85)",
     )
-    return fig
+    return _force_black_chart_text(fig)
 
 
 def boundaries_to_geojson(boundaries) -> dict[str, Any]:

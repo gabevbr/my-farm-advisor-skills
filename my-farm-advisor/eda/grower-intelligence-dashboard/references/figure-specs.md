@@ -20,7 +20,10 @@ the repository's five-point gate in `CONTRIBUTING.md`:
 Okabe–Ito colorblind-safe categorical palette: Corn `#D55E00`, Soybeans `#0072B2`,
 Grass/Pasture `#009E73`, Other `#8C8C8C`. Continuous metrics use bounded Plotly scales:
 scouting priority / crop stress `YlOrRd` 0–100, soil health / variability `RdYlGn` 0–100,
-peak NDVI `YlGn` 0–1.
+peak NDVI `YlGn` 0–1. Every text element on every chart (titles, subtitles, axes, ticks,
+legends, colorbars, annotations, hover labels, and map labels) is explicit `#000000` on
+the white chart canvas; dashboard calls pass `theme=None` so Streamlit light/dark themes
+cannot override chart text colours.
 
 ## Figures
 
@@ -49,7 +52,7 @@ peak NDVI `YlGn` 0–1.
 
 - **Question:** How did peak canopy greenness compare in the reference year?
 - **Encoding:** horizontal bars per field sorted descending, fixed 0–1 scale, dashed
-  grower-mean line with label above, values inside bars, covariance hover.
+  grower-mean line with label above, black value labels outside bar ends, covariance hover.
 - **Caveat:** peak NDVI is the maximum scene mean; it hides timing and in-field spread.
 
 ### 4. Soil condition pH vs organic matter — `soil_condition_ph_om.png`
@@ -103,9 +106,12 @@ encoding rules.
 
 ## Five-point review verdict
 
-Re-review performed after the three-grower regeneration on the final rendered PNGs at
-full size and README width. Every one of the 24 committed figures passes all five gate
-items. Gate columns: **A** no empty/under-covered panels; **B** legible labels at README
+Re-review performed after the three-grower regeneration and the black-chart-text pass on
+the final rendered PNGs at full size and README width. Every one of the 24 committed
+figures passes all five gate items. All titles, subtitles, axis titles, tick labels,
+legends, colorbar titles/ticks, annotations, and map labels are black and legible on the
+white canvas; no light/grey chart text remains, including in dark Streamlit mode.
+Gate columns: **A** no empty/under-covered panels; **B** legible labels at README
 size; **C** annotations/legends do not cover data; **D** colour semantics match
 continuous vs categorical; **E** title + context stand alone (including map frame
 contract: local framing, north arrow, attribution, basemap under polygons).
@@ -116,7 +122,7 @@ contract: local framing, north arrow, attribution, basemap under polygons).
 | --- | --- | --- | --- | --- | --- | --- |
 | `field_map_scouting_priority.png` | pass | pass | pass | pass | pass | All 10 short labels (`r1`–`r10`) visible; context subtitle names grower/farm/year/10 fields; north arrow and attribution intact. |
 | `scouting_priority.png` | pass | pass | pass | pass | pass | Descending order, crop colours, value labels clear of bars, subtitle present. |
-| `peak_ndvi_by_field.png` | pass | pass | pass | pass | pass | Values inside bars, mean line/label above bars, 0–1 axis. |
+| `peak_ndvi_by_field.png` | pass | pass | pass | pass | pass | Black values outside bar ends, mean line/label above bars, 0–1 axis. |
 | `soil_condition_ph_om.png` | pass | pass | pass | pass | pass | Labels placed without collisions using leader lines; pH 6–7 optimum band annotation visible; bubbles legible. |
 | `soil_health_source_comparison.png` | pass | pass | pass | pass | pass | Dumbbells separated, legend above plot, gaps annotated, continuous 0–100 scale. |
 | `weather_by_year.png` | pass | pass | pass | pass | pass | 2023 highlight confined to 2023; GDD labels have headroom; subtitle states context-only years. |
@@ -129,7 +135,7 @@ contract: local framing, north arrow, attribution, basemap under polygons).
 | --- | --- | --- | --- | --- | --- | --- |
 | `field_map_scouting_priority.png` | pass | pass | pass | pass | pass | All 10 short labels visible in the Iroquois County frame; context subtitle and map contract present. |
 | `scouting_priority.png` | pass | pass | pass | pass | pass | Top field `il-r10` first; crop colours and value labels clear. |
-| `peak_ndvi_by_field.png` | pass | pass | pass | pass | pass | Fixed 0–1 scale, mean line clear of value labels. |
+| `peak_ndvi_by_field.png` | pass | pass | pass | pass | pass | Fixed 0–1 scale, mean line clear of black value labels outside bar ends. |
 | `soil_condition_ph_om.png` | pass | pass | pass | pass | pass | Collision-free labels/leader lines; `il-r6`/`il-r2` bubbles overlap physically but labels stay readable; optimum band annotation visible. |
 | `soil_health_source_comparison.png` | pass | pass | pass | pass | pass | Wide SSURGO–SoilGrids gaps visible without label collisions; legend above. |
 | `weather_by_year.png` | pass | pass | pass | pass | pass | 2023 reference highlight and five-year context legible. |
@@ -142,7 +148,7 @@ contract: local framing, north arrow, attribution, basemap under polygons).
 | --- | --- | --- | --- | --- | --- | --- |
 | `field_map_scouting_priority.png` | pass | pass | pass | pass | pass | All 10 short labels present after the suffix change (restores `r4`/`r10` that MapLibre hid as long IDs); `r4` and `r1` sit adjacent but are readable; map contract intact. |
 | `scouting_priority.png` | pass | pass | pass | pass | pass | Top field `ne-r6` first; labels clear. |
-| `peak_ndvi_by_field.png` | pass | pass | pass | pass | pass | Value labels inside bars, mean line clear. |
+| `peak_ndvi_by_field.png` | pass | pass | pass | pass | pass | Black value labels outside bar ends, mean line clear. |
 | `soil_condition_ph_om.png` | pass | pass | pass | pass | pass | Labels collision-free with leader lines; pH axis ends at ~6.47 so the optimum band annotation is centred in the visible 6.0–6.47 segment. |
 | `soil_health_source_comparison.png` | pass | pass | pass | pass | pass | Small well-drained gaps visible with negative `ne-r8` gap readable; legend above. |
 | `weather_by_year.png` | pass | pass | pass | pass | pass | 2023 highlight and labels clear; context-only 2024–2025 noted. |
@@ -152,6 +158,10 @@ contract: local framing, north arrow, attribution, basemap under polygons).
 Fixes made during this review cycle (re-review re-triggered by `charts.py` and
 `render_gallery.py` edits):
 
+- Replaced all chart text colours with explicit `#000000` through a shared
+  `_force_black_chart_text` helper and passed `theme=None` to every `st.plotly_chart`
+  call, fixing dark-mode Streamlit theme override that rendered light grey/white text on
+  white chart canvases. Moved NDVI value labels outside bars in black for contrast.
 - Added per-grower context subtitles (`title.subtitle`) with adjusted margins/height so
   every figure stands alone without the README context.
 - Switched map labels to short unique field suffixes (`r1`…`r10`) after MapLibre hid
