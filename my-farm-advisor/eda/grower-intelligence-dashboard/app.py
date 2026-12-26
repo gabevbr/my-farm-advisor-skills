@@ -1,4 +1,4 @@
-"""Row Crop Intelligence Data Dashboard (Streamlit + Plotly).
+"""Crop & Field Data Dashboard (Streamlit + Plotly).
 
 Run from a repository checkout with a built My Farm Advisor runtime:
 
@@ -36,7 +36,7 @@ from grower_dashboard.naming import (  # noqa: E402
 from grower_dashboard.pipeline import assemble_dashboard  # noqa: E402
 
 st.set_page_config(
-    page_title="Row Crop Intelligence Dashboard",
+    page_title="Crop & Field Data Dashboard",
     page_icon="🌱",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -270,7 +270,7 @@ with st.sidebar:
 # --------------------------------------------------------------------------- #
 # Header, interpretation, and KPI cards
 # --------------------------------------------------------------------------- #
-st.markdown("# Row Crop Intelligence Data Dashboard")
+st.markdown("# Crop & Field Data Dashboard")
 grower_display = grower_labels.get(dataset.grower_slug, dataset.grower_name or _prettify_slug(dataset.grower_slug))
 farm_scope_bits = []
 for farm in summary.get("farms", []):

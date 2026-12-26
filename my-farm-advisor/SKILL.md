@@ -54,7 +54,7 @@ Open the subtree index that matches the request:
   tables, not a dashboard or report. For one field across years, start at
   [eda/field-season-storyline/SKILL.md](eda/field-season-storyline/SKILL.md); it aligns
   Sentinel NDVI, daily weather, and the CDL crop label into one dashboard per year. For a
-  grower-level Row Crop Intelligence Data Dashboard across all fields — SSURGO + SoilGrids
+  grower-level Crop & Field Data Dashboard across all fields — SSURGO + SoilGrids
   soil, NDVI, weather, CDL rotation, scouting-priority scoring, and an interactive
   Streamlit + Plotly app — start at
   [eda/grower-intelligence-dashboard/SKILL.md](eda/grower-intelligence-dashboard/SKILL.md).

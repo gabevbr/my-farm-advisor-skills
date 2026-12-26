@@ -428,7 +428,7 @@ def build(
     # ------------------------------------------------------------------ #
     pdf = Report(orientation="P", unit="mm", format="A4")
     pdf.set_title("Integrated Field Intelligence & Scouting Priority — Final Project Report")
-    pdf.set_subject("Row Crop Intelligence Data Dashboard — final project report (three-grower portfolio)")
+    pdf.set_subject("Crop & Field Data Dashboard — final project report (three-grower portfolio)")
     pdf.set_creator("reports/final-project-intelligence-dashboard/build_report.py")
     pdf.set_margins(MARGIN, 16.0, MARGIN)
     pdf.set_auto_page_break(auto=True, margin=16.0)
@@ -460,7 +460,7 @@ def build(
     pdf.multi_cell(
         CONTENT_W,
         5.6,
-        "Row Crop Intelligence Data Dashboard — Final Project Report",
+        "Crop & Field Data Dashboard — Final Project Report",
         align="L",
     )
     pdf.ln(2.4)
@@ -499,7 +499,7 @@ def build(
     )
     para(
         pdf,
-        "This report is the written companion to the runnable **Row Crop Intelligence Data "
+        "This report is the written companion to the runnable **Crop & Field Data "
         "Dashboard** built as a reusable grower-level skill in `my-farm-advisor-skills`. "
         "It documents the analytical story, integrated datasets and provenance, metric "
         "definitions, dashboard design, findings and decision support across all three "
@@ -626,8 +626,8 @@ def build(
     para(
         pdf,
         "The final project turns the My Farm Advisor runtime built across Assignments "
-        "1–3 into one integrated grower-level product: the **Row Crop Intelligence "
-        "Data Dashboard**. The analytical story is **Integrated Field Intelligence & "
+        "1–3 into one integrated grower-level product: the **Crop & Field Data "
+        "Dashboard**. The analytical story is **Integrated Field Intelligence & "
         "Scouting Priority**. Instead of stopping at a stack of separate charts, the "
         "skill joins field boundaries, two soil sources, Sentinel-2 NDVI, daily NASA "
         "POWER weather, and USDA CDL crop history into one scored field table and an "

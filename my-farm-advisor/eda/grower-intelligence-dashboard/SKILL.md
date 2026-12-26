@@ -1,7 +1,7 @@
 ---
 name: grower-intelligence-dashboard
 description: >
-  Grower-level Row Crop Intelligence Data Dashboard for My Farm Advisor runtimes.
+  Grower-level Crop & Field Data Dashboard for My Farm Advisor runtimes.
   Use to assemble integrated field boundaries, SSURGO + SoilGrids soil evidence,
   Sentinel-2 NDVI, NASA POWER weather, and CDL crop history into scored field
   intelligence tables and an interactive Streamlit + Plotly dashboard.

@@ -1,7 +1,7 @@
 # Grower Intelligence Dashboard
 
-**Integrated Field Intelligence & Scouting Priority** — a grower-level Row Crop
-Intelligence Data Dashboard built from the My Farm Advisor runtime.
+**Integrated Field Intelligence & Scouting Priority** — a grower-level Crop & Field
+Data Dashboard built from the My Farm Advisor runtime.
 
 The demo runtime carries three grower/farm portfolios, 10 fields each (30 fields total):
 

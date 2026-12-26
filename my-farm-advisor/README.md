@@ -347,7 +347,7 @@ This skill is the main farm-specific intelligence layer. The rest of the reposit
 - Weather workflows: [`weather/nasa-power-weather/GUIDE.md`](weather/nasa-power-weather/GUIDE.md)
 - Grower intelligence dashboard: [`eda/grower-intelligence-dashboard/SKILL.md`](eda/grower-intelligence-dashboard/SKILL.md)
 
-## Row Crop Intelligence Dashboard
+## Crop & Field Data Dashboard
 
 The final-project deliverable is the grower-level dashboard subskill at
 [`eda/grower-intelligence-dashboard/`](eda/grower-intelligence-dashboard/SKILL.md). It

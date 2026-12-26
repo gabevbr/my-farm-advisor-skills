@@ -6,7 +6,7 @@ not vendor any external skill.
 
 ## Origin
 
-- Created as the final-project deliverable for the Row Crop Intelligence Data Dashboard
+- Created as the final-project deliverable for the Crop & Field Data Dashboard
   inside the My Farm Advisor skill catalog.
 - Subskill path: `my-farm-advisor/eda/grower-intelligence-dashboard/`; frontmatter name
   `grower-intelligence-dashboard`.

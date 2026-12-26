@@ -102,7 +102,7 @@ class Report(FPDF):
         self.cell(
             CONTENT_W / 2.0,
             5.0,
-            "Row Crop Intelligence Data Dashboard — Final Project Report",
+            "Crop & Field Data Dashboard — Final Project Report",
             align="L",
         )
         self.cell(CONTENT_W / 2.0, 5.0, f"page {self.page_no()}", align="R")

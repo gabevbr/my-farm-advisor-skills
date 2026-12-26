@@ -1,6 +1,6 @@
 # Supplementary Dashboard Information
 
-**Project:** Row Crop Intelligence Data Dashboard — Integrated Field Intelligence & Scouting Priority
+**Project:** Crop & Field Data Dashboard — Integrated Field Intelligence & Scouting Priority
 **Skill:** `my-farm-advisor/eda/grower-intelligence-dashboard/`
 **Demo runtime:** three grower/farm portfolios of 10 fields each (30 fields total) —
 `ia-grower` / `iowa-demo-farm` (Kossuth County, Iowa), `il-grower` /
@@ -19,7 +19,7 @@ the AI-usage record required by the final-project brief.
 
 ### Purpose
 
-The Row Crop Intelligence Data Dashboard turns the My Farm Advisor runtime built during
+The Crop & Field Data Dashboard turns the My Farm Advisor runtime built during
 Assignments 1–3 into one grower-level decision-support product. A grower does not farm
 one field or one dataset in isolation; they need to look across all their fields and see
 where to scout first, which fields are behaving differently, what the soil resource says,
